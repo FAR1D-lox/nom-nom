@@ -1,4 +1,167 @@
 package com.nomnom.recipe_service;
 
-public class RecipeServiceImpl {
+import com.nomnom.recipe_service.entity.RecipeEntity;
+import com.nomnom.recipe_service.entity.RecipeIngredientEntity;
+import com.nomnom.recipe_service.entity.RecipeIngredientId;
+import com.nomnom.recipe_service.enums.RecipeStatus;
+import com.nomnom.recipe_service.exception.EntityEmptyException;
+import com.nomnom.recipe_service.exception.ResourceBannedException;
+import com.nomnom.recipe_service.exception.RoleAlreadyAssignedException;
+import com.nomnom.recipe_service.mapper.*;
+import jakarta.persistence.EntityExistsException;
+import jakarta.persistence.EntityNotFoundException;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+@Service
+@Slf4j
+@RequiredArgsConstructor
+public class RecipeServiceImpl implements RecipeService {
+
+    private final RecipeRepository recipeRepository;
+    private final RecipeIngredientRepository recipeIngredientRepository;
+    private final RecipeMapper mapper;
+
+
+    @Override
+    public ResponseRecipeDto getRecipe(Long recipeId) {
+        RecipeEntity recipe = recipeRepository.findByIdAndStatusNotRemoved(recipeId)
+                .orElseThrow(() -> new EntityNotFoundException("Recipe with id = " + recipeId + " not found"));
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+
+        Long currentUserId = null;
+        boolean isAdmin = false;
+        if (auth != null && auth.isAuthenticated()) {
+
+            try {
+                currentUserId = Long.valueOf(auth.getName());
+            } catch (NumberFormatException e) {
+                log.warn("Failed to parse userId from auth principal: {}", auth.getName());
+            }
+
+            isAdmin = auth.getAuthorities().stream()
+                    .anyMatch(a ->
+                            a.getAuthority().equals("ROLE_ADMIN") || a.getAuthority().equals("ROLE_MODERATOR"));
+        }
+
+        boolean isCreator = currentUserId != null &&
+                currentUserId.equals(recipe.getCreatorId());
+        boolean isPrivilegedUser = isCreator || isAdmin;
+
+        if (recipe.getStatus().equals(RecipeStatus.BANNED)) {
+            if (!isPrivilegedUser)
+                throw new ResourceBannedException("Recipe with id = " + recipeId + " has banned");
+            else {
+                List<RecipeIngredientEntity> ingredients = recipeIngredientRepository.findAllByRecipeId(recipeId);
+                return mapper.toResponseDto(recipe, ingredients, true);
+            }
+        }
+        List<RecipeIngredientEntity> ingredients = recipeIngredientRepository.findAllByRecipeId(recipeId);
+        return mapper.toResponseDto(recipe, ingredients, false);
+    }
+
+    @Override
+    @Transactional
+    public ResponseRecipeDto editRecipe(Long userId, Long recipeId, RequestRecipeEditDto editDto) {
+        RecipeEntity recipe = recipeRepository.findByIdAndStatusNotRemoved(recipeId)
+                .orElseThrow(() -> new EntityNotFoundException("Recipe with id = " + recipeId + " not found"));
+        if (!recipe.getCreatorId().equals(userId))
+            throw new AccessDeniedException("You are not have permission to edit someone else's recipe");
+        mapper.updateEntityFromDto(editDto, recipe);
+        RecipeEntity updatedRecipe = recipeRepository.saveAndFlush(recipe);
+
+        if (editDto.ingredients() != null) {
+
+            recipeIngredientRepository.deleteAllByRecipeId(recipeId);
+
+            List<RecipeIngredientEntity> ingredients = editDto.ingredients()
+                    .stream()
+                    .map(dto -> RecipeIngredientEntity.builder()
+                            .id(new RecipeIngredientId(recipeId, dto.ingredientId()))
+                            .quantity(dto.quantity())
+                            .unitOfAccount(dto.unitOfAccount())
+                            .build()
+                    ).toList();
+            recipeIngredientRepository.saveAll(ingredients);
+        }
+
+        List<RecipeIngredientEntity> currentIngredients =
+                recipeIngredientRepository.findAllByRecipeId(recipeId);
+
+        return mapper.toResponseDto(updatedRecipe, currentIngredients, true);
+    }
+
+    @Override
+    @Transactional
+    public ResponseRecipeDto addRecipe(Long userId, RequestRecipeAddDto addDto) {
+
+        if (addDto.ingredients() == null || addDto.ingredients().isEmpty())
+            throw new EntityEmptyException("You cannot create recipe without ingredients");
+
+        RecipeEntity recipe = RecipeEntity.builder()
+                .title(addDto.title())
+                .creatorId(userId)
+                .description(addDto.description())
+                .dietTypes(addDto.dietTypes())
+                .dishTastes(addDto.dishTastes())
+                .dishTypes(addDto.dishTypes())
+                .videoUrl(addDto.videoUrl())
+                .previewUrl(addDto.previewUrl())
+                .build();
+        RecipeEntity addedRecipe = recipeRepository.save(recipe);
+
+        List<RecipeIngredientEntity> ingredients = addDto.ingredients().stream().map(
+                dto -> RecipeIngredientEntity.builder()
+                        .id(new RecipeIngredientId(addedRecipe.getId(), dto.ingredientId()))
+                        .quantity(dto.quantity())
+                        .unitOfAccount(dto.unitOfAccount())
+                        .build()
+        ).toList();
+
+        List<RecipeIngredientEntity> addedIngredients = recipeIngredientRepository.saveAll(ingredients);
+
+        return mapper.toResponseDto(addedRecipe, addedIngredients, true);
+    }
+
+    @Override
+    @Transactional
+    public void removeRecipe(Long userId, Long recipeId) {
+        RecipeEntity recipe = recipeRepository.findByIdAndStatusNotRemoved(recipeId)
+                .orElseThrow(() -> new EntityNotFoundException("Recipe with id = " + recipeId + " not found"));
+        if (!recipe.getCreatorId().equals(userId))
+            throw new AccessDeniedException("You are not have permission to remove someone else's recipe");
+        recipe.setStatus(RecipeStatus.REMOVED);
+        recipeRepository.save(recipe);
+    }
+
+    @Override
+    @Transactional
+    public void banRecipe(Long recipeId) {
+        RecipeEntity recipe = recipeRepository.findByIdAndStatusNotRemoved(recipeId)
+                .orElseThrow(() -> new EntityNotFoundException("Recipe with id = " + recipeId + " not found"));
+        if (recipe.getStatus().equals(RecipeStatus.BANNED))
+            throw new RoleAlreadyAssignedException("Recipe with id = " + recipeId + " already banned");
+        recipe.setStatus(RecipeStatus.BANNED);
+        recipeRepository.save(recipe);
+    }
+
+    @Override
+    @Transactional
+    public void unbanRecipe(Long recipeId) {
+        RecipeEntity recipe = recipeRepository.findByIdAndStatusNotRemoved(recipeId)
+                .orElseThrow(() -> new EntityNotFoundException("Recipe with id = " + recipeId + " not found"));
+        if (!recipe.getStatus().equals(RecipeStatus.BANNED))
+            throw new RoleAlreadyAssignedException("Recipe with id = " + recipeId + " hasn't banned yet");
+        recipe.setStatus(RecipeStatus.ALLOWED);
+        recipeRepository.save(recipe);
+    }
+
 }

@@ -1,5 +1,8 @@
 package com.nomnom.recipe_service;
 
+import com.nomnom.recipe_service.mapper.RequestRecipeAddDto;
+import com.nomnom.recipe_service.mapper.RequestRecipeEditDto;
+import com.nomnom.recipe_service.mapper.ResponseRecipeDto;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -16,7 +19,7 @@ public class RecipeController {
     private RecipeService service;
 
     @RequestMapping("/show/{recipeId}")
-    public RecipeResponseDto showRecipe(
+    public ResponseRecipeDto showRecipe(
             @PathVariable("recipeId") Long recipeId
     ) {
         log.info("Called 'showRecipe'");
@@ -25,35 +28,54 @@ public class RecipeController {
 
     @PreAuthorize("isAuthenticated()")
     @PatchMapping("/edit/{recipeId}")
-    public RecipeResponseDto editRecipe(
+    public ResponseRecipeDto editRecipe(
             @AuthenticationPrincipal UserDetails userDetails,
-            @PathVariable("recipeId") Long recipeId
+            @PathVariable("recipeId") Long recipeId,
+            @RequestBody RequestRecipeEditDto editDto
     ) {
         log.info("Called 'editRecipe'");
         Long userId = Long.parseLong(userDetails.getUsername());
-        return service.editRecipe(userId, recipeId);
+        return service.editRecipe(userId, recipeId, editDto);
     }
 
     @PreAuthorize("isAuthenticated()")
-    @PostMapping("/add/{recipeId}")
-    public RecipeResponseDto addRecipe(
+    @PostMapping("/add")
+    public ResponseRecipeDto addRecipe(
             @AuthenticationPrincipal UserDetails userDetails,
-            @PathVariable("recipeId") Long recipeId
+            @RequestBody RequestRecipeAddDto addDto
     ) {
         log.info("Called 'addRecipe'");
         Long userId = Long.parseLong(userDetails.getUsername());
-        return service.addRecipe(userId, recipeId);
+        return service.addRecipe(userId, addDto);
     }
 
     @PreAuthorize("isAuthenticated()")
     @DeleteMapping("/remove/{recipeId}")
-    public boolean removeRecipe(
+    public void removeRecipe(
             @AuthenticationPrincipal UserDetails userDetails,
             @PathVariable("recipeId") Long recipeId
     ) {
         log.info("Called 'removeRecipe'");
         Long userId = Long.parseLong(userDetails.getUsername());
-        return service.removeRecipe(userId, recipeId);
+        service.removeRecipe(userId, recipeId);
+    }
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MODERATOR')")
+    @PatchMapping("/ban/{recipeId}")
+    public void banRecipe(
+            @PathVariable("recipeId") Long recipeId
+    ) {
+        log.info("Called 'banRecipe'");
+        service.banRecipe(recipeId);
+    }
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'MODERATOR')")
+    @PatchMapping("/unban/{recipeId}")
+    public void unbanRecipe(
+            @PathVariable("recipeId") Long recipeId
+    ) {
+        log.info("Called 'unbanRecipe'");
+        service.unbanRecipe(recipeId);
     }
 
 }

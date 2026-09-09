@@ -1,6 +1,6 @@
 package com.nomnom.recipe_service.entity;
 
-import com.nomnom.recipe_service.UnitOfAccount;
+import com.nomnom.recipe_service.enums.UnitOfAccount;
 import jakarta.persistence.Column;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
@@ -17,6 +17,7 @@ import lombok.*;
 public class RecipeIngredientEntity {
 
     @EmbeddedId
+    @Column(name = "id")
     private RecipeIngredientId id;
 
     @Column(name = "quantity", nullable = false)

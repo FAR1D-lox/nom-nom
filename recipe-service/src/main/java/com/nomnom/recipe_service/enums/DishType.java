@@ -1,4 +1,4 @@
-package com.nomnom.recipe_service;
+package com.nomnom.recipe_service.enums;
 
 public enum DishType {
     MEAT,

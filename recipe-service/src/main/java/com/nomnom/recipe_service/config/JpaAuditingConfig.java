@@ -1,4 +1,4 @@
-package com.nomnom.recipe_service;
+package com.nomnom.recipe_service.config;
 
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.jpa.repository.config.EnableJpaAuditing;

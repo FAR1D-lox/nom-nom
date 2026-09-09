@@ -4,5 +4,6 @@ public enum UserRole {
     DEFAULT,
     MODERATOR,
     ADMIN,
-    BANNED
+    BANNED,
+    REMOVED
 }

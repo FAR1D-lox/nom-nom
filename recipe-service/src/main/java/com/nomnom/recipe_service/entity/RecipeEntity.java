@@ -1,9 +1,9 @@
 package com.nomnom.recipe_service.entity;
 
-import com.nomnom.recipe_service.DietType;
-import com.nomnom.recipe_service.DishTaste;
-import com.nomnom.recipe_service.DishType;
-import com.nomnom.recipe_service.RecipeStatus;
+import com.nomnom.recipe_service.enums.DietType;
+import com.nomnom.recipe_service.enums.DishTaste;
+import com.nomnom.recipe_service.enums.DishType;
+import com.nomnom.recipe_service.enums.RecipeStatus;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -79,8 +79,9 @@ public class RecipeEntity {
     @Column(name = "dish_types", columnDefinition = "jsonb")
     private Set<DishType> dishTypes = new HashSet<>();
 
+    @Builder.Default
     @Column(name = "status", nullable = false)
-    private RecipeStatus status;
+    private RecipeStatus status = RecipeStatus.ALLOWED;
 
     @Column(name = "video_url")
     private String videoUrl;
