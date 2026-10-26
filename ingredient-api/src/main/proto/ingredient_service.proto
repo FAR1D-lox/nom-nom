@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package com.nomnom.ingredient;
+
+option java_multiple_files = true;
+option java_package = "com.nomnom.ingredient.grpc";
+
+message IngredientRequestTitle {
+  int64 id = 1;
+}
+
+message IngredientResponseTitle {
+  int64 id = 1;
+  string name = 2;
+}
+
+
+
+message IngredientRequestCheckAllExist {
+  repeated int64 ids = 1;
+}
+
+message IngredientResponseAllExist {
+  bool exists = 1;
+}
+
+
+service IngredientService {
+  rpc getIngredientById (IngredientRequestTitle) returns (IngredientResponseTitle);
+  rpc getIsIngredientsAllExist (IngredientRequestCheckAllExist) returns (IngredientResponseAllExist);
+}
+

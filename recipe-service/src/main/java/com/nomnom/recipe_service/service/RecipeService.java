@@ -1,4 +1,4 @@
-package com.nomnom.recipe_service;
+package com.nomnom.recipe_service.service;
 
 import com.nomnom.recipe_service.mapper.RequestRecipeAddDto;
 import com.nomnom.recipe_service.mapper.RequestRecipeEditDto;

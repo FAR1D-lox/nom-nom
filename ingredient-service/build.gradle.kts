@@ -19,6 +19,7 @@ repositories {
 
 dependencies {
     implementation(project(":common-libs"))
+    implementation(project(":ingredient-api"))
 
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
@@ -45,6 +46,8 @@ dependencies {
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:2.6.0")
     annotationProcessor("org.mapstruct:mapstruct-processor:1.6.0")
     annotationProcessor("org.projectlombok:lombok-mapstruct-binding:0.2.0")
+
+    implementation("net.devh:grpc-server-spring-boot-starter:3.1.0.RELEASE")
 }
 
 tasks.withType<Test> {

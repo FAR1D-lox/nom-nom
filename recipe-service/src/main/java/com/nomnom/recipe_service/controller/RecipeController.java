@@ -1,8 +1,9 @@
-package com.nomnom.recipe_service;
+package com.nomnom.recipe_service.controller;
 
 import com.nomnom.recipe_service.mapper.RequestRecipeAddDto;
 import com.nomnom.recipe_service.mapper.RequestRecipeEditDto;
 import com.nomnom.recipe_service.mapper.ResponseRecipeDto;
+import com.nomnom.recipe_service.service.RecipeService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -16,7 +17,7 @@ import org.springframework.web.bind.annotation.*;
 @Slf4j
 public class RecipeController {
 
-    private RecipeService service;
+    private final RecipeService service;
 
     @RequestMapping("/show/{recipeId}")
     public ResponseRecipeDto showRecipe(

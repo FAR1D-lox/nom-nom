@@ -42,7 +42,7 @@ public class RecipeEntity {
     @Column(name = "creator_id", nullable = false)
     private Long creatorId;
 
-    @Column(name = "title", nullable = false)
+    @Column(name = "title", nullable = false, unique = true)
     private String title;
 
     @Column(name = "description")

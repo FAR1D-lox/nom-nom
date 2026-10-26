@@ -16,5 +16,7 @@ include(
     "search-service",
     "user-service",
     "view-history-service",
-    "gateway-service"
+    "gateway-service",
+    "ingredient-api"
 )
+include("ingredient-api")

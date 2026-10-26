@@ -6,6 +6,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
+
 public interface IngredientRepository extends JpaRepository<IngredientEntity, Long> {
 
     @Modifying
@@ -13,4 +15,6 @@ public interface IngredientRepository extends JpaRepository<IngredientEntity, Lo
     Long deleteByIdAndReturnCount(@Param("ingredient_id") Long ingredientId);
 
     boolean existsByTitle(String title);
+
+    Long countByIdIn(List<Long> ids);
 }

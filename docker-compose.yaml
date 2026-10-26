@@ -239,15 +239,16 @@ services:
     networks:
       - app-network
 
-  gateway-service:
-    build: ./gateway-service
-    ports:
-      - 8094:8094
-    environment:
-      - AUTH_SERVICE_URL = http://authorization-service:8080
-      - USER_SERVICE_URL = http://user-service:8092
-      - INGREDIENT_SERVICE_URL = http://ingredient-service:8084
-      - RECIPE_SERVICE_URL = http://recipe-service:8089
+  #gateway-service:
+  #  image: gateway-service:0.0.1-SNAPSHOT
+  #  #build: ./gateway-service
+  #  ports:
+  #    - 8094:8094
+  #  environment:
+  #    - AUTH_SERVICE_URL=http://authorization-service:8080
+  #    - USER_SERVICE_URL=http://user-service:8092
+  #    - INGREDIENT_SERVICE_URL=http://ingredient-service:8084
+  #    - RECIPE_SERVICE_URL=http://recipe-service:8089
 
 
   kafka:

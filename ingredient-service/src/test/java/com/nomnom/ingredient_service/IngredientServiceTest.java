@@ -100,7 +100,7 @@ public class IngredientServiceTest {
     void editIngredient_ShouldReturnResponseDto_WhenIngredientExists() {
         when(repository.findById(1L)).thenReturn(Optional.of(ingredient));
         when(mapper.updateEntityFromDto(editDto, ingredient)).thenReturn(ingredient);
-        when(repository.save(ingredient)).thenReturn(ingredient);
+        when(repository.saveAndFlush(ingredient)).thenReturn(ingredient);
         when(mapper.toResponseIngredientDto(ingredient)).thenReturn(responseDto);
 
         ResponseIngredientDto result = service.editIngredient(1L, editDto);
@@ -109,7 +109,7 @@ public class IngredientServiceTest {
         assertEquals(responseDto, result);
         verify(repository).findById(1L);
         verify(mapper).updateEntityFromDto(editDto, ingredient);
-        verify(repository).save(ingredient);
+        verify(repository).saveAndFlush(ingredient);
         verify(mapper).toResponseIngredientDto(ingredient);
     }
 
