@@ -1,77 +1,169 @@
 services:
+
+  # 1. СЕРВИС АВТОРИЗАЦИИ
+  auth-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        - MODULE_NAME=authorization-service
+        - BUILD_STAGE=builder-normal
+    restart: unless-stopped
+    environment:
+      - DATABASE_URL=jdbc:postgresql://auth-db:5432/auth_db
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - JWT_SECRET=${JWT_SECRET:-ne_zabut_pomenyat_kluch_baka_secure_key_123}
+    depends_on:
+      auth-db:
+        condition: service_healthy
+    networks:
+      - app-network
+
   auth-db:
-    image: postgres:latest
+    image: postgres:16-alpine
     restart: unless-stopped
     ports:
       - "5432:5432"
     volumes:
-      - auth-db-data:/var/lib/postgresql
+      - auth-db-data:/var/lib/postgresql/data
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: auth_db
+    command: ["postgres", "-c", "shared_buffers=16MB", "-c", "max_connections=20"]
+    deploy:
+      resources:
+        limits:
+          memory: 128M
     healthcheck:
-      test: pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB
+      test: ["CMD-SHELL", "pg_isready -U postgres -d auth_db"]
       interval: 10s
       timeout: 5s
       start_period: 10s
       retries: 5
+    networks:
+      - app-network
+
+  # 2. СЕРВИС ПОЛЬЗОВАТЕЛЕЙ
+  user-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        - MODULE_NAME=user-service
+        - BUILD_STAGE=builder-normal
+    restart: unless-stopped
+    environment:
+      - DATABASE_URL=jdbc:postgresql://user-db:5432/user_db
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+    depends_on:
+      user-db:
+        condition: service_healthy
     networks:
       - app-network
 
   user-db:
-    image: postgres:latest
+    image: postgres:16-alpine
     restart: unless-stopped
     ports:
       - "5433:5432"
     volumes:
-      - user-db-data:/var/lib/postgresql
+      - user-db-data:/var/lib/postgresql/data
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: user_db
+    command: ["postgres", "-c", "shared_buffers=16MB", "-c", "max_connections=20"]
+    deploy:
+      resources:
+        limits:
+          memory: 128M
     healthcheck:
-      test: pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB
+      test: ["CMD-SHELL", "pg_isready -U postgres -d user_db"]
       interval: 10s
       timeout: 5s
       start_period: 10s
       retries: 5
+    networks:
+      - app-network
+
+  # 3. СЕРВИС РЕЦЕПТОВ
+  recipe-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        - MODULE_NAME=recipe-service
+        - BUILD_STAGE=builder-grpc
+    restart: unless-stopped
+    environment:
+      - DATABASE_URL=jdbc:postgresql://recipe-db:5432/recipe_db
+    depends_on:
+      recipe-db:
+        condition: service_healthy
     networks:
       - app-network
 
   recipe-db:
-    image: postgres:latest
+    image: postgres:16-alpine
     restart: unless-stopped
     ports:
       - "5434:5432"
     volumes:
-      - recipe-db-data:/var/lib/postgresql
+      - recipe-db-data:/var/lib/postgresql/data
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: recipe_db
+    command: ["postgres", "-c", "shared_buffers=16MB", "-c", "max_connections=20"]
+    deploy:
+      resources:
+        limits:
+          memory: 128M
     healthcheck:
-      test: pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB
+      test: ["CMD-SHELL", "pg_isready -U postgres -d recipe_db"]
       interval: 10s
       timeout: 5s
       start_period: 10s
       retries: 5
+    networks:
+      - app-network
+
+  # 4. СЕРВИС ИНГРЕДИЕНТОВ
+  ingredient-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        - MODULE_NAME=ingredient-service
+        - BUILD_STAGE=builder-grpc
+    restart: unless-stopped
+    environment:
+      - DATABASE_URL=jdbc:postgresql://ingredient-db:5432/ingredient_db
+    depends_on:
+      ingredient-db:
+        condition: service_healthy
     networks:
       - app-network
 
   ingredient-db:
-    image: postgres:latest
+    image: postgres:16-alpine
     restart: unless-stopped
     ports:
       - "5435:5432"
     volumes:
-      - ingredient-db-data:/var/lib/postgresql
+      - ingredient-db-data:/var/lib/postgresql/data
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: ingredient_db
+    command: ["postgres", "-c", "shared_buffers=16MB", "-c", "max_connections=20"]
+    deploy:
+      resources:
+        limits:
+          memory: 128M
     healthcheck:
-      test: pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ingredient_db"]
       interval: 10s
       timeout: 5s
       start_period: 10s
@@ -79,39 +171,41 @@ services:
     networks:
       - app-network
 
-  link-recipe-ingredient-db:
-    image: postgres:latest
-    restart: unless-stopped
-    ports:
-      - "5436:5432"
-    volumes:
-      - link-recipe-ingredient-db-data:/var/lib/postgresql
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: link_recipe_ingredient_db
-    healthcheck:
-      test: pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB
-      interval: 10s
-      timeout: 5s
-      start_period: 10s
-      retries: 5
-    networks:
-      - app-network
+  # 6. СЕРВИС РЕАКЦИЙ
+#  reaction-service:
+#    build:
+#      context: .
+#      dockerfile: Dockerfile
+#      args:
+#        - MODULE_NAME=reaction-service
+#        - BUILD_STAGE=builder-normal
+#    restart: unless-stopped
+#    environment:
+#      - DATABASE_URL=jdbc:postgresql://reaction-db:5432/reaction_db
+#    depends_on:
+#      reaction-db:
+#        condition: service_healthy
+#    networks:
+#      - app-network
 
   reaction-db:
-    image: postgres:latest
+    image: postgres:16-alpine
     restart: unless-stopped
     ports:
       - "5437:5432"
     volumes:
-      - reaction-db-data:/var/lib/postgresql
+      - reaction-db-data:/var/lib/postgresql/data
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: reaction_db
+    command: ["postgres", "-c", "shared_buffers=16MB", "-c", "max_connections=20"]
+    deploy:
+      resources:
+        limits:
+          memory: 128M
     healthcheck:
-      test: pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB
+      test: ["CMD-SHELL", "pg_isready -U postgres -d reaction_db"]
       interval: 10s
       timeout: 5s
       start_period: 10s
@@ -119,19 +213,41 @@ services:
     networks:
       - app-network
 
+  # 7. СЕРВИС КОММЕНТАРИЕВ
+#  comment-service:
+#    build:
+#      context: .
+#      dockerfile: Dockerfile
+#      args:
+#        - MODULE_NAME=comment-service
+#        - BUILD_STAGE=builder-normal
+#    restart: unless-stopped
+#    environment:
+#      - DATABASE_URL=jdbc:postgresql://comment-db:5432/comment_db
+#    depends_on:
+#      comment-db:
+#        condition: service_healthy
+#    networks:
+#      - app-network
+
   comment-db:
-    image: postgres:latest
+    image: postgres:16-alpine
     restart: unless-stopped
     ports:
       - "5438:5432"
     volumes:
-      - comment-db-data:/var/lib/postgresql
+      - comment-db-data:/var/lib/postgresql/data
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: comment_db
+    command: ["postgres", "-c", "shared_buffers=16MB", "-c", "max_connections=20"]
+    deploy:
+      resources:
+        limits:
+          memory: 128M
     healthcheck:
-      test: pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB
+      test: ["CMD-SHELL", "pg_isready -U postgres -d comment_db"]
       interval: 10s
       timeout: 5s
       start_period: 10s
@@ -139,19 +255,40 @@ services:
     networks:
       - app-network
 
+  # 8. СЕРВИС УВЕДОМЛЕНИЙ
+#  notification-service:
+#    build:
+#      context: .
+#      dockerfile: Dockerfile
+#      args:
+#        - MODULE_NAME=notification-service
+#    restart: unless-stopped
+#    environment:
+#      - DATABASE_URL=jdbc:postgresql://notification-db:5432/notification_db
+#    depends_on:
+#      notification-db:
+#        condition: service_healthy
+#    networks:
+#      - app-network
+
   notification-db:
-    image: postgres:latest
+    image: postgres:16-alpine
     restart: unless-stopped
     ports:
       - "5439:5432"
     volumes:
-      - notification-db-data:/var/lib/postgresql
+      - notification-db-data:/var/lib/postgresql/data
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: notification_db
+    command: ["postgres", "-c", "shared_buffers=16MB", "-c", "max_connections=20"]
+    deploy:
+      resources:
+        limits:
+          memory: 128M
     healthcheck:
-      test: pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB
+      test: ["CMD-SHELL", "pg_isready -U postgres -d notification_db"]
       interval: 10s
       timeout: 5s
       start_period: 10s
@@ -159,19 +296,40 @@ services:
     networks:
       - app-network
 
+  # 9. СЕРВИС ИЗБРАННОГО
+#  favorite-service:
+#    build:
+#      context: .
+#      dockerfile: Dockerfile
+#      args:
+#        - MODULE_NAME=favorite-service
+#    restart: unless-stopped
+#    environment:
+#      - DATABASE_URL=jdbc:postgresql://favorite-db:5432/favorite_db
+#    depends_on:
+#      favorite-db:
+#        condition: service_healthy
+#    networks:
+#      - app-network
+
   favorite-db:
-    image: postgres:latest
+    image: postgres:16-alpine
     restart: unless-stopped
     ports:
       - "5440:5432"
     volumes:
-      - favorite-db-data:/var/lib/postgresql
+      - favorite-db-data:/var/lib/postgresql/data
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: favorite_db
+    command: ["postgres", "-c", "shared_buffers=16MB", "-c", "max_connections=20"]
+    deploy:
+      resources:
+        limits:
+          memory: 128M
     healthcheck:
-      test: pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB
+      test: ["CMD-SHELL", "pg_isready -U postgres -d favorite_db"]
       interval: 10s
       timeout: 5s
       start_period: 10s
@@ -179,19 +337,40 @@ services:
     networks:
       - app-network
 
+  # 10. СЕРВИС ПРЕДЛОЖЕНИЙ ИНГРЕДИЕНТОВ
+#  proposal-service:
+#    build:
+#      context: .
+#      dockerfile: Dockerfile
+#      args:
+#        - MODULE_NAME=proposal-service
+#    restart: unless-stopped
+#    environment:
+#      - DATABASE_URL=jdbc:postgresql://proposal-db:5432/proposal_db
+#    depends_on:
+#      proposal-db:
+#        condition: service_healthy
+#    networks:
+#      - app-network
+
   proposal-db:
-    image: postgres:latest
+    image: postgres:16-alpine
     restart: unless-stopped
     ports:
       - "5441:5432"
     volumes:
-      - proposal-db-data:/var/lib/postgresql
+      - proposal-db-data:/var/lib/postgresql/data
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: proposal_db
+    command: ["postgres", "-c", "shared_buffers=16MB", "-c", "max_connections=20"]
+    deploy:
+      resources:
+        limits:
+          memory: 128M
     healthcheck:
-      test: pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB
+      test: ["CMD-SHELL", "pg_isready -U postgres -d proposal_db"]
       interval: 10s
       timeout: 5s
       start_period: 10s
@@ -199,19 +378,40 @@ services:
     networks:
       - app-network
 
+  # 11. СЕРВИС ИСТОРИИ ПРОСМОТРОВ
+#  view-history-service:
+#    build:
+#      context: .
+#      dockerfile: Dockerfile
+#      args:
+#        - MODULE_NAME=view-history-service
+#    restart: unless-stopped
+#    environment:
+#      - DATABASE_URL=jdbc:postgresql://view-history-db:5432/view_history_db
+#    depends_on:
+#      view-history-db:
+#        condition: service_healthy
+#    networks:
+#      - app-network
+
   view-history-db:
-    image: postgres:latest
+    image: postgres:16-alpine
     restart: unless-stopped
     ports:
       - "5442:5432"
     volumes:
-      - view-history-db-data:/var/lib/postgresql
+      - view-history-db-data:/var/lib/postgresql/data
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: view_history_db
+    command: ["postgres", "-c", "shared_buffers=16MB", "-c", "max_connections=20"]
+    deploy:
+      resources:
+        limits:
+          memory: 128M
     healthcheck:
-      test: pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB
+      test: ["CMD-SHELL", "pg_isready -U postgres -d view_history_db"]
       interval: 10s
       timeout: 5s
       start_period: 10s
@@ -219,19 +419,40 @@ services:
     networks:
       - app-network
 
+  # 12. СЕРВИС ЖАЛОБ
+#  complaint-service:
+#    build:
+#      context: .
+#      dockerfile: Dockerfile
+#      args:
+#        - MODULE_NAME=complaint-service
+#    restart: unless-stopped
+#    environment:
+#      - DATABASE_URL=jdbc:postgresql://complaint-db:5432/complaint_db
+#    depends_on:
+#      complaint-db:
+#        condition: service_healthy
+#    networks:
+#      - app-network
+
   complaint-db:
-    image: postgres:latest
+    image: postgres:16-alpine
     restart: unless-stopped
     ports:
       - "5443:5432"
     volumes:
-      - complaint-db-data:/var/lib/postgresql
+      - complaint-db-data:/var/lib/postgresql/data
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: complaint_db
+    command: ["postgres", "-c", "shared_buffers=16MB", "-c", "max_connections=20"]
+    deploy:
+      resources:
+        limits:
+          memory: 128M
     healthcheck:
-      test: pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB
+      test: ["CMD-SHELL", "pg_isready -U postgres -d complaint_db"]
       interval: 10s
       timeout: 5s
       start_period: 10s
@@ -239,16 +460,30 @@ services:
     networks:
       - app-network
 
-  #gateway-service:
-  #  image: gateway-service:0.0.1-SNAPSHOT
-  #  #build: ./gateway-service
-  #  ports:
-  #    - 8094:8094
-  #  environment:
-  #    - AUTH_SERVICE_URL=http://authorization-service:8080
-  #    - USER_SERVICE_URL=http://user-service:8092
-  #    - INGREDIENT_SERVICE_URL=http://ingredient-service:8084
-  #    - RECIPE_SERVICE_URL=http://recipe-service:8089
+  gateway-service:
+    build:
+        context: .
+        dockerfile: Dockerfile
+        args:
+          - MODULE_NAME=gateway-service
+    restart: unless-stopped
+    ports:
+      - "8094:8094" # Доступен на вашем ПК
+    environment:
+      - JWT_SECRET=${JWT_SECRET:-ne_zabut_pomenyat_kluch_baka}
+      - AUTH_SERVICE_URL=http://auth-service:8080
+      - USER_SERVICE_URL=http://user-service:8092
+      - INGREDIENT_SERVICE_URL=http://ingredient-service:8084
+      - RECIPE_SERVICE_URL=http://recipe-service:8089
+      - COMMENT_SERVICE_URL=http://comment-service:8081
+      - COMPLAINT_SERVICE_URL=http://complaint-service:8082
+      - FAVORITE_SERVICE_URL=http://favorite-service:8083
+      - NOTIFICATION_SERVICE_URL=http://notification-service:8086
+      - PROPOSAL_SERVICE_URL=http://proposal-service:8087
+      - REACTION_SERVICE_URL=http://reaction-service:8088
+      - VIEW_HISTORY_SERVICE_URL=http://view-history-service:8093
+    networks:
+      - app-network
 
 
   kafka:
@@ -260,22 +495,25 @@ services:
     volumes:
       - kafka_data:/var/lib/kafka/data
     environment:
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_HEAP_OPTS: "-Xmx512M -Xms256M"
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT,CONTROLLER:PLAINTEXT
-      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:29092,PLAINTEXT_HOST://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_NODE_ID: 1
       CLUSTER_ID: lcEE_0O5R_2ueRWWNGLdXg
       KAFKA_PROCESS_ROLES: controller,broker
-      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@127.0.0.1:9093
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://0.0.0.0:9092,CONTROLLER://kafka:9093
     healthcheck:
-      test: kafka-topics --bootstrap-server localhost:9092 --list
+      test: ["CMD-SHELL", "kafka-topics --bootstrap-server localhost:9092 --list"]
       interval: 10s
       timeout: 5s
       start_period: 30s
       retries: 5
+    networks:
+      - app-network
 
 volumes:
   auth-db-data:
