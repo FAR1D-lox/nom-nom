@@ -1,11 +1,11 @@
 package com.nomnom.ingredient_service.mapper;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 public record ResponseIngredientDto(
         Long id,
-        LocalDateTime createdAt,
-        LocalDateTime updatedAt,
+        Instant createdAt,
+        Instant updatedAt,
         String title,
         String description,
         String previewUrl

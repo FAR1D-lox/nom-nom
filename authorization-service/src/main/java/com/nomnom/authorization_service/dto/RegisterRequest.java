@@ -4,6 +4,7 @@ import com.nomnom.UserRole;
 
 public record RegisterRequest(
         String username,
+        String mail,
         String password,
         UserRole role
 ) {

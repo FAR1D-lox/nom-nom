@@ -5,7 +5,7 @@ import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 @Entity
 @Table(
@@ -34,5 +34,5 @@ public class SubscribeEntity {
 
     @CreationTimestamp
     @Column(name = "subscription_from", nullable = false, updatable = false)
-    private LocalDateTime subscriptionFrom;
+    private Instant subscriptionFrom;
 }

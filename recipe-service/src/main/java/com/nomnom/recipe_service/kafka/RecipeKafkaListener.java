@@ -24,13 +24,9 @@ public class RecipeKafkaListener {
     public void handleIngredientDeleted(String payload) throws JsonProcessingException {
         IngredientDeletedEvent event = objectMapper.readValue(
                 payload,
-                IngredientDeletedEvent.class
-        );
-        log.info(
-                "Received IngredientDeletedEvent for ingredientId = {}",
-                event.ingredientId()
-        );
-
+                IngredientDeletedEvent.class);
+        log.info("Received IngredientDeletedEvent for ingredientId = {}",
+                event.ingredientId());
         recipeService.removeRecipesWithIngredient(
                 event.ingredientId()
         );

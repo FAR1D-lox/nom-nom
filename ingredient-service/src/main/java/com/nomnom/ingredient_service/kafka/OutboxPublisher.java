@@ -8,7 +8,7 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 @Component
@@ -38,21 +38,17 @@ public class OutboxPublisher {
                     event.getPayload()
                 ).get();
 
-                event.setPublishedAt(LocalDateTime.now());
+                event.setPublishedAt(Instant.now());
                 repository.save(event);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 log.error("Outbox publishing interrupted", e);
                 return;
             } catch (Exception e) {
-                log.error(
-                        "Failed to publish outbox event with id = {}",
+                log.error("Failed to publish outbox event with id = {}",
                         event.getId(),
-                        e
-                );
+                        e);
             }
         }
     }
-
-
 }

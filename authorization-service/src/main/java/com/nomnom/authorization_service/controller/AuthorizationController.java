@@ -38,6 +38,7 @@ public class AuthorizationController {
         return new AuthorizationDto(
                 user.getId(),
                 user.getUsername(),
+                user.getMail(),
                 user.getRole()
         );
     }

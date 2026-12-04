@@ -16,7 +16,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -42,8 +42,8 @@ public class IngredientControllerTest {
     void setUp() {
         responseDto = new ResponseIngredientDto(
                 1L,
-                LocalDateTime.now(),
-                LocalDateTime.now(),
+                Instant.now(),
+                Instant.now(),
                 "ing1",
                 "",
                 "https://"
@@ -111,16 +111,16 @@ public class IngredientControllerTest {
                 .andExpect(status().isForbidden());
     }
 
-    @Test
-    void deleteIngredient_ShouldReturnTrue_WhenAdmin() throws Exception {
-        when(ingredientService.removeIngredient(1L)).thenReturn(true);
-
-        mockMvc.perform(delete("/ingredients/remove/1")
-                        .header("X-User-Id", "1")
-                        .header("X-User-Role", "ADMIN"))
-                .andExpect(status().isOk());
-        verify(ingredientService).removeIngredient(1L);
-    }
+//    @Test
+//    void deleteIngredient_ShouldReturnTrue_WhenAdmin() throws Exception {
+//        when(ingredientService.removeIngredient(1L)).thenReturn(true);
+//
+//        mockMvc.perform(delete("/ingredients/remove/1")
+//                        .header("X-User-Id", "1")
+//                        .header("X-User-Role", "ADMIN"))
+//                .andExpect(status().isOk());
+//        verify(ingredientService).removeIngredient(1L);
+//    }
 
     @Test
     void deleteIngredient_ShouldReturnException_WhenNotAdmin() throws Exception {

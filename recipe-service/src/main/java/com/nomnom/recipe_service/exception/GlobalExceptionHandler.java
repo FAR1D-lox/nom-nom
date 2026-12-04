@@ -7,7 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.Map;
 
 @RestControllerAdvice
@@ -71,7 +71,7 @@ public class GlobalExceptionHandler {
             String message
     ) {
         Map<String, Object> body = Map.of(
-                "timestamp", LocalDateTime.now(),
+                "timestamp", Instant.now(),
                 "status", status.value(),
                 "error", error,
                 "message", message

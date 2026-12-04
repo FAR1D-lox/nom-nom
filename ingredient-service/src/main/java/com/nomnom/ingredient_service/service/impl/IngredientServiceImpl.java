@@ -17,7 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 @Service
 @RequiredArgsConstructor
@@ -72,7 +72,7 @@ public class IngredientServiceImpl implements IngredientService {
         outboxEvent.setAggregateId(ingredientId);
         outboxEvent.setEventType("INGREDIENT_DELETED");
         outboxEvent.setPayload(objectMapper.writeValueAsString(event));
-        outboxEvent.setCreatedAt(LocalDateTime.now());
+        outboxEvent.setCreatedAt(Instant.now());
 
         outboxEventRepository.save(outboxEvent);
     }

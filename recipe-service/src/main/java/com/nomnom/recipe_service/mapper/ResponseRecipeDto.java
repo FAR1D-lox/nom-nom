@@ -6,7 +6,7 @@ import com.nomnom.recipe_service.enums.DishTaste;
 import com.nomnom.recipe_service.enums.DishType;
 import com.nomnom.recipe_service.enums.RecipeStatus;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 
@@ -14,8 +14,8 @@ import java.util.Set;
 public record ResponseRecipeDto(
         String title,
         String description,
-        LocalDateTime createdAt,
-        LocalDateTime updatedAt,
+        Instant createdAt,
+        Instant updatedAt,
         Long creatorId,
         Long likesCount,
         Long dislikesCount,
