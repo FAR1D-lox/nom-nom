@@ -1,11 +1,13 @@
 package com.nomnom.user_service.kafka;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.nomnom.UserRegisteredEvent;
 import com.nomnom.user_service.service.UserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
 
 @Component
 @Slf4j
@@ -13,10 +15,17 @@ import org.springframework.stereotype.Component;
 public class UserKafkaListener {
 
     private final UserService service;
+    private final ObjectMapper objectMapper;
 
-    @KafkaListener(topics = "user-registered-topic", groupId = "user-service-group")
-    public void handleUserRegistered(UserRegisteredEvent event) {
-        log.info("Received UserRegisteredEvent for userId: {}", event.id());
+    @KafkaListener(
+            topics = "${app.kafka.topics.user-registered}",
+            groupId = "${spring.kafka.consumer.group-id}"
+    )
+    public void handleUserRegistered(String payload) throws JsonProcessingException {
+
+        UserRegisteredEvent event = objectMapper.readValue(payload, UserRegisteredEvent.class);
+
+        log.info("Received UserRegisteredEvent for userId = {}", event.id());
         service.createUserProfile(event);
     }
 }

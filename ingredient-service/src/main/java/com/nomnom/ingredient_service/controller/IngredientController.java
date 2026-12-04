@@ -46,10 +46,10 @@ public class IngredientController {
 
     @PreAuthorize("hasRole('ADMIN')")
     @DeleteMapping("/remove/{ingredientId}")
-    public boolean removeIngredient(
+    public void removeIngredient(
             @PathVariable("ingredientId") Long ingredientId
     ) {
         log.info("Called 'remove ingredient");
-        return service.removeIngredient(ingredientId);
+        service.removeIngredient(ingredientId);
     }
 }

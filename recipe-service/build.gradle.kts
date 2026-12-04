@@ -47,6 +47,8 @@ dependencies {
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:2.6.0")
 
     implementation("net.devh:grpc-client-spring-boot-starter:3.1.0.RELEASE")
+
+    implementation("org.springframework.boot:spring-boot-starter-kafka")
 }
 
 tasks.withType<Test> {

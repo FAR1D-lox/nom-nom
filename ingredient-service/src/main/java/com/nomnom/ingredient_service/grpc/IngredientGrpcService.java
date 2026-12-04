@@ -6,6 +6,7 @@ import io.grpc.stub.StreamObserver;
 import lombok.RequiredArgsConstructor;
 import net.devh.boot.grpc.server.service.GrpcService;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @GrpcService
@@ -15,10 +16,16 @@ public class IngredientGrpcService extends IngredientServiceGrpc.IngredientServi
     private final IngredientRepository repository;
 
     @Override
-    public void getIngredientById(IngredientRequestTitle request, StreamObserver<IngredientResponseTitle> responseObserver) {
-        IngredientResponseTitle response = IngredientResponseTitle.newBuilder()
-                .setId(request.getId())
-                .setName("Томат")
+    public void getIngredientsById(IngredientsAllRequestTitle request, StreamObserver<IngredientsAllResponseTitle> responseObserver) {
+        List<Long> ids = request.getIdsList();
+
+        List<IngredientInfo> ingredientsIdTitle = repository.findTitlesByIds(ids)
+                .stream()
+                .map(x -> IngredientInfo.newBuilder().setId(x.id()).setTitle(x.title()).build())
+                .toList();
+
+        IngredientsAllResponseTitle response = IngredientsAllResponseTitle.newBuilder()
+                .addAllIngredientsIdTitle(ingredientsIdTitle)
                 .build();
 
         responseObserver.onNext(response);

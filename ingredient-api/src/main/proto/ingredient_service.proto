@@ -5,13 +5,17 @@ package com.nomnom.ingredient;
 option java_multiple_files = true;
 option java_package = "com.nomnom.ingredient.grpc";
 
-message IngredientRequestTitle {
-  int64 id = 1;
+message IngredientsAllRequestTitle {
+  repeated int64 ids = 1;
 }
 
-message IngredientResponseTitle {
+message IngredientInfo {
   int64 id = 1;
-  string name = 2;
+  string title = 2;
+}
+
+message IngredientsAllResponseTitle {
+  repeated IngredientInfo ingredientsIdTitle = 1;
 }
 
 
@@ -26,7 +30,7 @@ message IngredientResponseAllExist {
 
 
 service IngredientService {
-  rpc getIngredientById (IngredientRequestTitle) returns (IngredientResponseTitle);
+  rpc getIngredientsById (IngredientsAllRequestTitle) returns (IngredientsAllResponseTitle);
   rpc getIsIngredientsAllExist (IngredientRequestCheckAllExist) returns (IngredientResponseAllExist);
 }
 

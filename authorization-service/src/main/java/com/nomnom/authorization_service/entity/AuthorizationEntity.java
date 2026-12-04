@@ -17,12 +17,15 @@ import java.time.LocalDate;
 public class AuthorizationEntity {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.SEQUENCE)
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id", nullable = false)
     private Long id;
 
     @Column(name = "username", nullable = false, unique = true)
     private String username;
+
+    @Column(name = "mail", nullable = false, unique = true)
+    private String mail;
 
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
@@ -31,7 +34,7 @@ public class AuthorizationEntity {
     @Column(name = "role", nullable = false)
     private UserRole role;
 
-    @Column(name = "created_at")
     @CreationTimestamp
+    @Column(name = "created_at")
     private LocalDate createdAt;
 }

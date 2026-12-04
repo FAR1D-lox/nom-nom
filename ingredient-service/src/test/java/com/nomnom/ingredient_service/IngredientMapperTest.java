@@ -8,7 +8,7 @@ import com.nomnom.ingredient_service.mapper.ResponseIngredientDto;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -24,7 +24,7 @@ class IngredientMapperTest {
 
     @Test
     void toResponseIngredientDto_ShouldMapAllFields_WhenEntityIsNotNull() {
-        LocalDateTime now = LocalDateTime.now();
+        Instant now = Instant.now();
         IngredientEntity entity = IngredientEntity.builder()
                 .id(1L)
                 .createdAt(now)

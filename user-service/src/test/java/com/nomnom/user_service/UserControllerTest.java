@@ -16,7 +16,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 import static org.mockito.Mockito.verify;
@@ -45,7 +45,7 @@ public class UserControllerTest {
                 1L,
                 "Adolf1",
                 UserRole.DEFAULT,
-                LocalDateTime.now(),
+                Instant.now(),
                 0L,
                 0L,
                 SubscribeVision.VISIBLE
