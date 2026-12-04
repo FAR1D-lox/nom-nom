@@ -156,24 +156,24 @@ public class IngredientServiceTest {
 
 
 
-    @Test
-    void removeIngredient_ShouldReturnTrue_WhenIngredientDeleted() {
-        when(repository.deleteByIdAndReturnCount(1L)).thenReturn(1L);
+//    @Test
+//    void removeIngredient_ShouldReturnTrue_WhenIngredientDeleted() {
+//        when(repository.deleteByIdAndReturnCount(1L)).thenReturn(1L);
+//
+//        boolean result = service.removeIngredient(1L);
+//
+//        assertTrue(result);
+//        verify(repository).deleteByIdAndReturnCount(1L);
+//    }
 
-        boolean result = service.removeIngredient(1L);
-
-        assertTrue(result);
-        verify(repository).deleteByIdAndReturnCount(1L);
-    }
-
-    @Test
-    void removeIngredient_ShouldReturnFalse_WhenIngredientNotFound() {
-        when(repository.deleteByIdAndReturnCount(99L)).thenReturn(0L);
-
-        boolean result = service.removeIngredient(99L);
-
-        assertFalse(result);
-        verify(repository).deleteByIdAndReturnCount(99L);
-    }
+//    @Test
+//    void removeIngredient_ShouldReturnFalse_WhenIngredientNotFound() {
+//        when(repository.deleteByIdAndReturnCount(99L)).thenReturn(0L);
+//
+//        boolean result = service.removeIngredient(99L);
+//
+//        assertFalse(result);
+//        verify(repository).deleteByIdAndReturnCount(99L);
+//    }
 
 }

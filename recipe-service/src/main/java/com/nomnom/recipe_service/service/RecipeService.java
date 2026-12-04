@@ -16,4 +16,6 @@ public interface RecipeService {
     void banRecipe(Long recipeId);
 
     void unbanRecipe(Long recipeId);
+
+    void removeRecipesWithIngredient(Long ingredientId);
 }

@@ -27,6 +27,6 @@ public record ResponseRecipeDto(
         RecipeStatus status,
         String videoUrl,
         String previewUrl,
-        List<RecipeIngredientDto> ingredients
+        List<ResponseRecipeIngredientDto> ingredients
 )
 { }

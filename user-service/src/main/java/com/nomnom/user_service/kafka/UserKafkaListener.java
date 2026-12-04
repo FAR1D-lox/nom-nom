@@ -16,7 +16,7 @@ public class UserKafkaListener {
 
     @KafkaListener(topics = "user-registered-topic", groupId = "user-service-group")
     public void handleUserRegistered(UserRegisteredEvent event) {
-        log.info("Received UserRegisteredEvent for userId: {}", event.id());
+        log.info("Received UserRegisteredEvent for userId = {}", event.id());
         service.createUserProfile(event);
     }
 }

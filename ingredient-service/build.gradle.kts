@@ -48,6 +48,8 @@ dependencies {
     annotationProcessor("org.projectlombok:lombok-mapstruct-binding:0.2.0")
 
     implementation("net.devh:grpc-server-spring-boot-starter:3.1.0.RELEASE")
+
+    implementation("org.springframework.boot:spring-boot-starter-kafka")
 }
 
 tasks.withType<Test> {

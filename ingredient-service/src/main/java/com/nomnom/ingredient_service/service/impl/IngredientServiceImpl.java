@@ -1,28 +1,36 @@
 package com.nomnom.ingredient_service.service.impl;
 
+import com.nomnom.IngredientDeletedEvent;
 import com.nomnom.ingredient_service.entity.IngredientEntity;
+import com.nomnom.ingredient_service.entity.OutboxEvent;
 import com.nomnom.ingredient_service.repository.IngredientRepository;
 import com.nomnom.ingredient_service.mapper.IngredientMapper;
 import com.nomnom.ingredient_service.mapper.RequestAddIngredientDto;
 import com.nomnom.ingredient_service.mapper.RequestEditIngredientDto;
 import com.nomnom.ingredient_service.mapper.ResponseIngredientDto;
+import com.nomnom.ingredient_service.repository.OutboxEventRepository;
 import com.nomnom.ingredient_service.service.IngredientService;
 import jakarta.persistence.EntityExistsException;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
+
+import java.time.LocalDateTime;
 
 @Service
 @RequiredArgsConstructor
 public class IngredientServiceImpl implements IngredientService {
 
-    private final IngredientRepository repository;
+    private final IngredientRepository ingredientRepository;
     private final IngredientMapper mapper;
+    private final ObjectMapper objectMapper;
+    private final OutboxEventRepository outboxEventRepository;
 
     @Override
     public ResponseIngredientDto getIngredient(Long ingredientId) {
-        IngredientEntity ingredient = repository.findById(ingredientId)
+        IngredientEntity ingredient = ingredientRepository.findById(ingredientId)
                 .orElseThrow(() -> new EntityNotFoundException("Ingredient with id = " + ingredientId + " not found"));
         return mapper.toResponseIngredientDto(ingredient);
     }
@@ -30,29 +38,42 @@ public class IngredientServiceImpl implements IngredientService {
     @Transactional
     @Override
     public ResponseIngredientDto editIngredient(Long ingredientId, RequestEditIngredientDto editDto) {
-        IngredientEntity ingredient = repository.findById(ingredientId)
+        IngredientEntity ingredient = ingredientRepository.findById(ingredientId)
                 .orElseThrow(() -> new EntityNotFoundException("Ingredient with id = " + ingredientId + " not found"));
 
         mapper.updateEntityFromDto(editDto, ingredient);
-        return mapper.toResponseIngredientDto(repository.saveAndFlush(ingredient));
+        return mapper.toResponseIngredientDto(ingredientRepository.saveAndFlush(ingredient));
     }
 
     @Transactional
     @Override
     public ResponseIngredientDto addIngredient(RequestAddIngredientDto addDto) {
-        if (repository.existsByTitle(addDto.title()))
+        if (ingredientRepository.existsByTitle(addDto.title()))
             throw new EntityExistsException("Ingredient with title " + addDto.title() + " already exists");
         IngredientEntity addedIngredient = IngredientEntity.builder()
                 .title(addDto.title())
                 .description(addDto.description())
                 .previewUrl(addDto.previewUrl())
                 .build();
-        return mapper.toResponseIngredientDto(repository.save(addedIngredient));
+        return mapper.toResponseIngredientDto(ingredientRepository.save(addedIngredient));
     }
 
     @Transactional
     @Override
-    public boolean removeIngredient(Long ingredientId) {
-        return (repository.deleteByIdAndReturnCount(ingredientId) == 1);
+    public void removeIngredient(Long ingredientId) {
+        boolean isDeleted = ingredientRepository.deleteByIdAndReturnCount(ingredientId) == 1;
+        if (!isDeleted)
+            throw new EntityNotFoundException("Ingredient with id = " + ingredientId + " not found");
+
+        IngredientDeletedEvent event = new IngredientDeletedEvent(ingredientId);
+
+        OutboxEvent outboxEvent = new OutboxEvent();
+        outboxEvent.setAggregateType("INGREDIENT");
+        outboxEvent.setAggregateId(ingredientId);
+        outboxEvent.setEventType("INGREDIENT_DELETED");
+        outboxEvent.setPayload(objectMapper.writeValueAsString(event));
+        outboxEvent.setCreatedAt(LocalDateTime.now());
+
+        outboxEventRepository.save(outboxEvent);
     }
 }

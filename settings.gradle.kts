@@ -7,7 +7,6 @@ include(
     "complaint-service",
     "favorite-service",
     "ingredient-service",
-    "link-ingredient-recipe-service",
     "notification-service",
     "proposal-service",
     "reaction-service",

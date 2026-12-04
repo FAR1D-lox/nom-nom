@@ -11,5 +11,5 @@ public interface IngredientService {
 
     ResponseIngredientDto addIngredient(RequestAddIngredientDto addDto);
 
-    boolean removeIngredient(Long ingredientId);
+    void removeIngredient(Long ingredientId);
 }

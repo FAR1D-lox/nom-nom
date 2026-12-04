@@ -18,7 +18,7 @@ public interface RecipeMapper {
     )
     ResponseRecipeDto toResponseDto(
             RecipeEntity recipe,
-            List<RecipeIngredientEntity> ingredients,
+            List<ResponseRecipeIngredientDto> ingredients,
             boolean includeStatus
     );
 
