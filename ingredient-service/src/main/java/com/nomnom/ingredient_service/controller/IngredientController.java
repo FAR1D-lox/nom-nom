@@ -17,7 +17,7 @@ public class IngredientController {
 
     private final IngredientService service;
 
-    @RequestMapping("/show/{ingredientId}")
+    @GetMapping("/show/{ingredientId}")
     public ResponseIngredientDto showIngredient(
             @PathVariable Long ingredientId
     ) {

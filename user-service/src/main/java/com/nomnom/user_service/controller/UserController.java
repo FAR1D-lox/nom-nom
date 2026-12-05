@@ -20,7 +20,7 @@ public class UserController {
 
     private final UserService service;
 
-    @RequestMapping("/profile/show/me")
+    @GetMapping("/profile/show/me")
     @PreAuthorize("isAuthenticated()")
     public ResponseUserProfileDto showMyProfile(@AuthenticationPrincipal UserDetails userDetails) {
         log.info("Called 'showMyProfile'");
@@ -28,14 +28,14 @@ public class UserController {
         return service.getProfile(userId);
     }
 
-    @RequestMapping("/profile/show/{userId}")
+    @GetMapping("/profile/show/{userId}")
     public ResponseUserProfileDto showOtherProfile(@PathVariable Long userId) {
         log.info("Called 'showOtherProfile'");
         return service.getProfile(userId);
     }
 
     //Переделать на пагинацию
-    @RequestMapping("/profile/show/all")
+    @GetMapping("/profile/show/all")
     public List<ResponseUserProfileDto> showAll() {
         log.info("Called 'showAll'");
         return service.getAllProfiles();
@@ -60,7 +60,7 @@ public class UserController {
         return service.editProfile(userId, edit, true);
     }
 
-    @RequestMapping("/subscribers/show/me")
+    @GetMapping("/subscribers/show/me")
     @PreAuthorize("isAuthenticated()")
     public List<ResponseUserProfileDto> showMySubscribers(
             @AuthenticationPrincipal UserDetails userDetails,
@@ -73,7 +73,7 @@ public class UserController {
     }
 
     @PreAuthorize("isAuthenticated()")
-    @RequestMapping("/subscriptions/show/me")
+    @GetMapping("/subscriptions/show/me")
     public List<ResponseUserProfileDto> showMySubscriptions(
             @AuthenticationPrincipal UserDetails userDetails,
             @RequestParam(name = "pageSize", required = false) Integer pageSize,
@@ -85,7 +85,7 @@ public class UserController {
     }
 
     @PreAuthorize("isAuthenticated()")
-    @RequestMapping("/subscriptions/show/{otherId}")
+    @GetMapping("/subscriptions/show/{otherId}")
     public List<ResponseUserProfileDto> showOtherSubscriptions(
             @AuthenticationPrincipal UserDetails userDetails,
             @PathVariable Long otherId,

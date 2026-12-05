@@ -19,7 +19,7 @@ public class RecipeController {
 
     private final RecipeService service;
 
-    @RequestMapping("/show/{recipeId}")
+    @GetMapping("/show/{recipeId}")
     public ResponseRecipeDto showRecipe(
             @PathVariable("recipeId") Long recipeId
     ) {
