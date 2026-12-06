@@ -5,6 +5,7 @@ import java.time.Instant;
 public record ResponseCommentDto(
         Long parentId,
         Long recipeId,
+        Long authorId,
         Long likesCount,
         Long dislikesCount,
         Long commentsCount,

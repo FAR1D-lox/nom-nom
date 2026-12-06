@@ -19,7 +19,7 @@ public class OutboxPublisher {
     private final OutboxEventRepository repository;
     private final KafkaTemplate<String, String> kafkaTemplate;
 
-    private static final String INGREDIENT_DELETED_TOPIC = "ingredient-deleted-topic";
+    private static final String INGREDIENT_REMOVED_TOPIC = "ingredient-removed-topic";
 
     @Scheduled(fixedDelay = 1000)
     public void publishEvent() {
@@ -27,7 +27,7 @@ public class OutboxPublisher {
         for (OutboxEvent event : events) {
             try {
                 String topic = switch (event.getEventType()) {
-                    case "INGREDIENT_DELETED" -> INGREDIENT_DELETED_TOPIC;
+                    case "INGREDIENT_REMOVED" -> INGREDIENT_REMOVED_TOPIC;
                     default -> throw new IllegalArgumentException(
                             "Unknown event type: " + event.getEventType()
                     );

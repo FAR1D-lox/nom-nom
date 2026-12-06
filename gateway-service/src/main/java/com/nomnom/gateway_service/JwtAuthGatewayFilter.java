@@ -26,7 +26,7 @@ public class JwtAuthGatewayFilter implements GlobalFilter, Ordered {
     );
 
     private static final List<String> PUBLIC = List.of(
-            "/users", "/recipes", "/search", "/ingredients"
+            "/users", "/recipes", "/search", "/ingredients", "/comments"
     );
 
     @Override

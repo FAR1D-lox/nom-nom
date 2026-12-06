@@ -1,4 +1,4 @@
-package com.nomnom.authorization_service.service.impl;
+package com.nomnom.authorization_service.kafka;
 
 import com.nomnom.authorization_service.entity.OutboxEvent;
 import com.nomnom.authorization_service.repository.OutboxEventRepository;

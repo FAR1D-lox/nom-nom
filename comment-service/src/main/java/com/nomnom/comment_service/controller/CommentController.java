@@ -6,6 +6,8 @@ import com.nomnom.comment_service.mapper.ResponseCommentDto;
 import com.nomnom.comment_service.service.CommentService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -21,49 +23,55 @@ public class CommentController {
     @GetMapping("/show/{recipeId}")
     public List<ResponseCommentDto> showParentCommentsByRecipe(
             @PathVariable("recipeId") Long recipeId,
-            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(required = false) Long cursor,
             @RequestParam(defaultValue = "40") int size) {
         log.info("Called 'showParentCommentsByRecipe'");
-        return commentService.getParentCommentsByRecipe(recipeId, page, size);
+        return commentService.getParentCommentsByRecipe(recipeId, cursor, size);
     }
 
     @GetMapping("/show/{recipeId}/parent/{parentId}")
     public List<ResponseCommentDto> showChildCommentsByRecipeAndParent(
             @PathVariable("recipeId") Long recipeId,
             @PathVariable("parentId") Long parentId,
-            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(required = false) Long cursor,
             @RequestParam(defaultValue = "40") int size
     ) {
         log.info("Called 'showChildCommentsByRecipeAndParent'");
         return commentService.getChildCommentsByRecipeAndParent(
-                recipeId, parentId, page, size);
+                recipeId, parentId, cursor, size);
     }
 
     @PostMapping("/add/{recipeId}")
     public ResponseCommentDto addComment(
             @PathVariable("recipeId") Long recipeId,
-            @RequestBody RequestAddCommentDto addDto
+            @RequestBody RequestAddCommentDto addDto,
+            @AuthenticationPrincipal UserDetails userDetails
     ) {
         log.info("Called 'AddComment'");
-        return commentService.addComment(recipeId, addDto);
+        Long userId = Long.parseLong(userDetails.getUsername());
+        return commentService.addComment(userId, recipeId, addDto);
     }
 
     @PatchMapping("/edit/{recipeId}/{commentId}")
     public ResponseCommentDto editComment(
             @PathVariable("recipeId") Long recipeId,
             @PathVariable("commentId") Long commentId,
-            @RequestBody RequestEditCommentDto editDto
+            @RequestBody RequestEditCommentDto editDto,
+            @AuthenticationPrincipal UserDetails userDetails
     ) {
         log.info("Called 'editComment'");
-        return commentService.editComment(recipeId, commentId, editDto);
+        Long userId = Long.parseLong(userDetails.getUsername());
+        return commentService.editComment(userId, recipeId, commentId, editDto);
     }
 
     @DeleteMapping("remove/{recipeId}/{commentId}")
     public void removeComment(
             @PathVariable("recipeId") Long recipeId,
-            @PathVariable("commentId") Long commentId
+            @PathVariable("commentId") Long commentId,
+            @AuthenticationPrincipal UserDetails userDetails
     ) {
         log.info("Called 'removeComment'");
-        commentService.removeComment(recipeId, commentId);
+        Long userId = Long.parseLong(userDetails.getUsername());
+        commentService.removeComment(userId, recipeId, commentId);
     }
 }

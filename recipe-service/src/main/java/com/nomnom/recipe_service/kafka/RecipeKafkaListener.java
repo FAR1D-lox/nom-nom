@@ -1,7 +1,9 @@
 package com.nomnom.recipe_service.kafka;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.nomnom.IngredientDeletedEvent;
+import com.nomnom.CommentAddedEvent;
+import com.nomnom.CommentRemovedEvent;
+import com.nomnom.IngredientRemovedEvent;
 import com.nomnom.recipe_service.service.RecipeService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,17 +20,43 @@ public class RecipeKafkaListener {
     private final ObjectMapper objectMapper;
 
     @KafkaListener(
-        topics = "${app.kafka.topics.ingredient-deleted}",
+        topics = "${app.kafka.topics.ingredient-removed}",
         groupId = "${spring.kafka.consumer.group-id}"
     )
-    public void handleIngredientDeleted(String payload) throws JsonProcessingException {
-        IngredientDeletedEvent event = objectMapper.readValue(
+    public void handleIngredientRemoved(String payload) throws JsonProcessingException {
+        IngredientRemovedEvent event = objectMapper.readValue(
                 payload,
-                IngredientDeletedEvent.class);
-        log.info("Received IngredientDeletedEvent for ingredientId = {}",
+                IngredientRemovedEvent.class);
+        log.info("Received IngredientRemovedEvent for ingredientId = {}",
                 event.ingredientId());
         recipeService.removeRecipesWithIngredient(
                 event.ingredientId()
         );
+    }
+
+    @KafkaListener(
+            topics = "${app.kafka.topics.comment-added}",
+            groupId = "${spring.kafka.consumer.group-id}"
+    )
+    public void handleCommentAdded(String payload) throws JsonProcessingException {
+        CommentAddedEvent event = objectMapper.readValue(
+                payload,
+                CommentAddedEvent.class
+        );
+        log.info("Received CommentAddedEvent for recipeId = {}", event.recipeId());
+        recipeService.addToCommentsCount(event.recipeId());
+    }
+
+    @KafkaListener(
+            topics = "${app.kafka.topics.comment-removed}",
+            groupId = "${spring.kafka.consumer.group-id}"
+    )
+    public void handleCommentDeleted(String payload) throws JsonProcessingException {
+        CommentRemovedEvent event = objectMapper.readValue(
+                payload,
+                CommentRemovedEvent.class
+        );
+        log.info("Received CommentRemovedEvent for recipeId = {}", event.recipeId());
+        recipeService.removeFromCommentsCount(event.recipeId(), event.removedCount());
     }
 }

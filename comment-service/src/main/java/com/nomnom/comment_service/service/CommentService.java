@@ -10,29 +10,32 @@ import java.util.List;
 public interface CommentService {
     List<ResponseCommentDto> getParentCommentsByRecipe(
             Long recipeId,
-            int page,
+            Long cursor,
             int size
     );
 
     List<ResponseCommentDto> getChildCommentsByRecipeAndParent(
             Long recipeId,
             Long parentId,
-            int page,
+            Long cursor,
             int size
     );
 
     ResponseCommentDto addComment(
+            Long userId,
             Long recipeId,
             RequestAddCommentDto addDto
     );
 
     ResponseCommentDto editComment(
+            Long userId,
             Long recipeId,
             Long commentId,
             RequestEditCommentDto editDto
     );
 
     void removeComment(
+            Long userId,
             Long recipeId,
             Long commentId
     ); //должен удалять всех потомков дополнительно

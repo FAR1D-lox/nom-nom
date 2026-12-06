@@ -18,4 +18,8 @@ public interface RecipeService {
     void unbanRecipe(Long recipeId);
 
     void removeRecipesWithIngredient(Long ingredientId);
+
+    void addToCommentsCount(Long recipeId);
+
+    void removeFromCommentsCount(Long recipeId, Long count);
 }
