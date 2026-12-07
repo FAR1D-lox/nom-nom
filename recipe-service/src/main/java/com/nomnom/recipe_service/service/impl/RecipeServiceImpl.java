@@ -3,6 +3,7 @@ package com.nomnom.recipe_service.service.impl;
 import com.nomnom.ingredient.grpc.IngredientInfo;
 import com.nomnom.ingredient.grpc.IngredientResponseAllExist;
 import com.nomnom.ingredient.grpc.IngredientsAllResponseTitle;
+import com.nomnom.recipe_service.entity.OutboxEvent;
 import com.nomnom.recipe_service.exception.RecipeNotFoundException;
 import com.nomnom.recipe_service.grpc.IngredientClient;
 import com.nomnom.recipe_service.entity.RecipeEntity;
@@ -13,6 +14,7 @@ import com.nomnom.recipe_service.exception.EntityEmptyException;
 import com.nomnom.recipe_service.exception.ResourceBannedException;
 import com.nomnom.recipe_service.exception.RoleAlreadyAssignedException;
 import com.nomnom.recipe_service.mapper.*;
+import com.nomnom.recipe_service.repository.OutboxEventRepository;
 import com.nomnom.recipe_service.repository.RecipeIngredientRepository;
 import com.nomnom.recipe_service.repository.RecipeRepository;
 import com.nomnom.recipe_service.service.RecipeService;
@@ -39,6 +41,7 @@ public class RecipeServiceImpl implements RecipeService {
     private final RecipeIngredientRepository recipeIngredientRepository;
     private final RecipeMapper mapper;
     private final IngredientClient grpcToIngredientService;
+    private final OutboxEventRepository outboxEventRepository;
 
 
     @Override
@@ -177,6 +180,8 @@ public class RecipeServiceImpl implements RecipeService {
         ).toList();
         recipeIngredientRepository.saveAll(ingredients);
 
+        addOutboxEvent(addedRecipe.getId(), "RECIPE", "RECIPE_ADDED");
+
         List<ResponseRecipeIngredientDto> addedIngredients = getIngredients(addedRecipe.getId());
         return mapper.toResponseDto(addedRecipe, addedIngredients, true);
     }
@@ -190,6 +195,8 @@ public class RecipeServiceImpl implements RecipeService {
             throw new AccessDeniedException("You are not have permission to remove someone else's recipe");
         recipe.setStatus(RecipeStatus.REMOVED);
         recipeRepository.save(recipe);
+
+        addOutboxEvent(recipeId, "RECIPE", "RECIPE_REMOVED");
     }
 
     @Override
@@ -223,6 +230,28 @@ public class RecipeServiceImpl implements RecipeService {
         if (recipeIds.isEmpty())
             return;
         recipeRepository.updateRecipesStatus(recipeIds, RecipeStatus.REMOVED);
+
+        for (Long recipeId : recipeIds)
+            addOutboxEvent(recipeId, "RECIPE", "RECIPE_REMOVED");
     }
 
+    @Transactional
+    @Override
+    public void addToCommentsCount(Long recipeId) {
+        recipeRepository.addToCommentsCount(recipeId);
+    }
+
+    @Transactional
+    @Override
+    public void removeFromCommentsCount(Long recipeId, Long count) {
+        recipeRepository.removeFromCommentsCount(recipeId, count);
+    }
+
+    private void addOutboxEvent(Long aggregateId, String aggregateType, String eventType) {
+        OutboxEvent event = new OutboxEvent();
+        event.setAggregateType(aggregateType);
+        event.setAggregateId(aggregateId);
+        event.setEventType(eventType);
+        outboxEventRepository.save(event);
+    }
 }

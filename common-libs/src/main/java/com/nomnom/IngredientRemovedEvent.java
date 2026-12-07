@@ -1,5 +1,5 @@
 package com.nomnom;
 
-public record IngredientDeletedEvent(
+public record IngredientRemovedEvent(
         Long ingredientId
 ) { }

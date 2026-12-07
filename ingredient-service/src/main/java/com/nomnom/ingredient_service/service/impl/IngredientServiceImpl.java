@@ -1,6 +1,6 @@
 package com.nomnom.ingredient_service.service.impl;
 
-import com.nomnom.IngredientDeletedEvent;
+import com.nomnom.IngredientRemovedEvent;
 import com.nomnom.ingredient_service.entity.IngredientEntity;
 import com.nomnom.ingredient_service.entity.OutboxEvent;
 import com.nomnom.ingredient_service.repository.IngredientRepository;
@@ -55,7 +55,7 @@ public class IngredientServiceImpl implements IngredientService {
                 .description(addDto.description())
                 .previewUrl(addDto.previewUrl())
                 .build();
-        return mapper.toResponseIngredientDto(ingredientRepository.save(addedIngredient));
+        return mapper.toResponseIngredientDto(ingredientRepository.saveAndFlush(addedIngredient));
     }
 
     @Transactional
@@ -65,12 +65,12 @@ public class IngredientServiceImpl implements IngredientService {
         if (!isDeleted)
             throw new EntityNotFoundException("Ingredient with id = " + ingredientId + " not found");
 
-        IngredientDeletedEvent event = new IngredientDeletedEvent(ingredientId);
+        IngredientRemovedEvent event = new IngredientRemovedEvent(ingredientId);
 
         OutboxEvent outboxEvent = new OutboxEvent();
         outboxEvent.setAggregateType("INGREDIENT");
         outboxEvent.setAggregateId(ingredientId);
-        outboxEvent.setEventType("INGREDIENT_DELETED");
+        outboxEvent.setEventType("INGREDIENT_REMOVED");
         outboxEvent.setPayload(objectMapper.writeValueAsString(event));
         outboxEvent.setCreatedAt(Instant.now());
 

@@ -12,6 +12,7 @@ import java.util.Set;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record ResponseRecipeDto(
+        Long id,
         String title,
         String description,
         Instant createdAt,
