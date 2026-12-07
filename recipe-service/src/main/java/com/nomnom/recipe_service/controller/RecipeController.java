@@ -27,7 +27,7 @@ public class RecipeController {
         return service.getRecipe(recipeId);
     }
 
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("isAuthenticated() and !hasAnyRole('BANNED', 'REMOVED')")
     @PatchMapping("/edit/{recipeId}")
     public ResponseRecipeDto editRecipe(
             @AuthenticationPrincipal UserDetails userDetails,
@@ -39,7 +39,7 @@ public class RecipeController {
         return service.editRecipe(userId, recipeId, editDto);
     }
 
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("isAuthenticated() and !hasAnyRole('BANNED', 'REMOVED')")
     @PostMapping("/add")
     public ResponseRecipeDto addRecipe(
             @AuthenticationPrincipal UserDetails userDetails,
@@ -50,7 +50,7 @@ public class RecipeController {
         return service.addRecipe(userId, addDto);
     }
 
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("isAuthenticated() and !hasAnyRole('BANNED', 'REMOVED')")
     @DeleteMapping("/remove/{recipeId}")
     public void removeRecipe(
             @AuthenticationPrincipal UserDetails userDetails,

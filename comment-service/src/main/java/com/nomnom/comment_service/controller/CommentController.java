@@ -6,6 +6,7 @@ import com.nomnom.comment_service.mapper.ResponseCommentDto;
 import com.nomnom.comment_service.service.CommentService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
@@ -41,6 +42,7 @@ public class CommentController {
                 recipeId, parentId, cursor, size);
     }
 
+    @PreAuthorize("isAuthenticated() and !hasAnyRole('BANNED', 'REMOVED')")
     @PostMapping("/add/{recipeId}")
     public ResponseCommentDto addComment(
             @PathVariable("recipeId") Long recipeId,
@@ -52,6 +54,7 @@ public class CommentController {
         return commentService.addComment(userId, recipeId, addDto);
     }
 
+    @PreAuthorize("isAuthenticated() and !hasAnyRole('BANNED', 'REMOVED')")
     @PatchMapping("/edit/{recipeId}/{commentId}")
     public ResponseCommentDto editComment(
             @PathVariable("recipeId") Long recipeId,
@@ -64,7 +67,8 @@ public class CommentController {
         return commentService.editComment(userId, recipeId, commentId, editDto);
     }
 
-    @DeleteMapping("remove/{recipeId}/{commentId}")
+    @PreAuthorize("isAuthenticated() and !hasAnyRole('BANNED', 'REMOVED')")
+    @DeleteMapping("/remove/{recipeId}/{commentId}")
     public void removeComment(
             @PathVariable("recipeId") Long recipeId,
             @PathVariable("commentId") Long commentId,

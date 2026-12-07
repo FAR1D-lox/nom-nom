@@ -17,6 +17,7 @@ import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
@@ -36,8 +37,10 @@ public class CommentServiceImpl implements CommentService {
 
     @Override
     public List<ResponseCommentDto> getParentCommentsByRecipe(Long recipeId, Long cursor, int size) {
+        if (size < 1 || size > 100)
+            throw new IllegalArgumentException("Size must be between 1 and 100");
         if (!existingRecipeRepository.existsById(recipeId))
-            throw new EntityNotFoundException("Recipe with id = " + recipeId + "doesn't exist");
+            throw new EntityNotFoundException("Recipe with id = " + recipeId + " doesn't exist");
         List<CommentEntity> comments = cursor == null
                 ? commentRepository.findByRecipeIdAndParentIdIsNullOrderByIdDesc(
                         recipeId, PageRequest.of(0, size))
@@ -49,8 +52,10 @@ public class CommentServiceImpl implements CommentService {
 
     @Override
     public List<ResponseCommentDto> getChildCommentsByRecipeAndParent(Long recipeId, Long parentId, Long cursor, int size) {
+        if (size < 1 || size > 100)
+            throw new IllegalArgumentException("Size must be between 1 and 100");
         if (!existingRecipeRepository.existsById(recipeId))
-            throw new EntityNotFoundException("Recipe with id = " + recipeId + "doesn't exist");
+            throw new EntityNotFoundException("Recipe with id = " + recipeId + " doesn't exist");
         if (!commentRepository.existsByIdAndRecipeId(parentId, recipeId))
             throw new EntityNotFoundException("Parent comment not found");
         List<CommentEntity> comments = cursor == null
@@ -72,8 +77,6 @@ public class CommentServiceImpl implements CommentService {
                 !commentRepository.existsByIdAndRecipeId(addDto.parentId(), recipeId)) {
             throw new EntityNotFoundException("Parent comment not found");
         }
-
-        if (userId == )
 
         CommentEntity comment = commentMapper.dtoToEntity(addDto, recipeId, userId);
         CommentEntity saved = commentRepository.save(comment);
@@ -100,6 +103,9 @@ public class CommentServiceImpl implements CommentService {
                 .orElseThrow(() -> new EntityNotFoundException(
                         "Comment with id = " + commentId + " not found"));
 
+        if (!userId.equals(comment.getAuthorId()))
+            throw new AccessDeniedException("You cannot edit another user's comment");
+
         commentMapper.updateFromEditDto(comment, editDto);
         return commentMapper.toResponseDto(comment);
     }
@@ -109,10 +115,13 @@ public class CommentServiceImpl implements CommentService {
     public void removeComment(Long userId, Long recipeId, Long commentId) {
         if (!existingRecipeRepository.existsById(recipeId))
             throw new EntityNotFoundException("Recipe with id = " + recipeId + " doesn't exist");
-        commentRepository.findByIdAndRecipeId(commentId, recipeId)
+        CommentEntity comment = commentRepository.findByIdAndRecipeId(commentId, recipeId)
                 .orElseThrow(() -> new EntityNotFoundException(
                         "Comment with id = " + commentId + " not found"
                 ));
+        if (!userId.equals(comment.getAuthorId()))
+            throw new AccessDeniedException("You cannot delete another user's comment");
+
         Long deletedCount = commentRepository.deleteCommentTree(commentId);
         CommentRemovedEvent payload = new CommentRemovedEvent(recipeId, deletedCount);
         OutboxEvent event = new OutboxEvent();

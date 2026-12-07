@@ -1,4 +1,4 @@
-package com.nomnom.ingredient_service.security;
+package com.nomnom.security;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -18,7 +18,6 @@ import java.io.IOException;
 import java.util.List;
 
 @Slf4j
-@Component
 public class GatewayAuthFilter extends OncePerRequestFilter {
 
 

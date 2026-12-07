@@ -19,11 +19,10 @@ public interface RecipeRepository extends JpaRepository<RecipeEntity, Long> {
             flushAutomatically = true,
             clearAutomatically = true)
     @Query("""
-
-            UPDATE RecipeEntity r
+        UPDATE RecipeEntity r
         SET r.status = :status
         WHERE r.id IN :recipeIds""")
-    int updateRecipesStatus(
+    void updateRecipesStatus(
             @Param("recipeIds") Set<Long> recipeIds,
             @Param("status") RecipeStatus status);
 

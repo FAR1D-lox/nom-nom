@@ -54,13 +54,9 @@ public interface CommentRepository extends JpaRepository<CommentEntity, Long> {
         SELECT c.id
         FROM comments c
         JOIN comment_tree ct ON c.parent_id = ct.id
-    ),
-    deleted AS (
-        DELETE FROM comments
-        WHERE id IN (SELECT id FROM comment_tree)
-        RETURNING id
     )
-    SELECT COUNT(*) FROM deleted
+    DELETE FROM comments
+    WHERE id IN (SELECT id FROM comment_tree)
 """)
     Long deleteCommentTree(@Param("commentId") Long commentId);
 }

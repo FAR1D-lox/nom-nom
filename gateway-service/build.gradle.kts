@@ -18,8 +18,6 @@ repositories {
 }
 
 dependencies {
-    implementation(project(":common-libs"))
-
     compileOnly("org.projectlombok:lombok")
     annotationProcessor("org.projectlombok:lombok")
     testCompileOnly("org.projectlombok:lombok")

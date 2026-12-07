@@ -55,7 +55,7 @@ public class IngredientServiceImpl implements IngredientService {
                 .description(addDto.description())
                 .previewUrl(addDto.previewUrl())
                 .build();
-        return mapper.toResponseIngredientDto(ingredientRepository.save(addedIngredient));
+        return mapper.toResponseIngredientDto(ingredientRepository.saveAndFlush(addedIngredient));
     }
 
     @Transactional

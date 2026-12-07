@@ -25,7 +25,7 @@ public class IngredientController {
         return service.getIngredient(ingredientId);
     }
 
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MODERATOR')")
     @PatchMapping("/edit/{ingredientId}")
     public ResponseIngredientDto editIngredient(
             @PathVariable("ingredientId") Long ingredientId,
@@ -35,7 +35,7 @@ public class IngredientController {
         return service.editIngredient(ingredientId, editDto);
     }
 
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MODERATOR')")
     @PostMapping("/add")
     public ResponseIngredientDto addIngredient(
             @RequestBody RequestAddIngredientDto addDto
@@ -44,7 +44,7 @@ public class IngredientController {
         return service.addIngredient(addDto);
     }
 
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MODERATOR')")
     @DeleteMapping("/remove/{ingredientId}")
     public void removeIngredient(
             @PathVariable("ingredientId") Long ingredientId

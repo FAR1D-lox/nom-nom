@@ -180,11 +180,7 @@ public class RecipeServiceImpl implements RecipeService {
         ).toList();
         recipeIngredientRepository.saveAll(ingredients);
 
-        OutboxEvent event = new OutboxEvent();
-        event.setAggregateType("RECIPE");
-        event.setAggregateId(addedRecipe.getId());
-        event.setEventType("RECIPE_ADDED");
-        outboxEventRepository.save(event);
+        addOutboxEvent(addedRecipe.getId(), "RECIPE", "RECIPE_ADDED");
 
         List<ResponseRecipeIngredientDto> addedIngredients = getIngredients(addedRecipe.getId());
         return mapper.toResponseDto(addedRecipe, addedIngredients, true);
@@ -200,11 +196,7 @@ public class RecipeServiceImpl implements RecipeService {
         recipe.setStatus(RecipeStatus.REMOVED);
         recipeRepository.save(recipe);
 
-        OutboxEvent event = new OutboxEvent();
-        event.setAggregateType("RECIPE");
-        event.setAggregateId(recipeId);
-        event.setEventType("RECIPE_REMOVED");
-        outboxEventRepository.save(event);
+        addOutboxEvent(recipeId, "RECIPE", "RECIPE_REMOVED");
     }
 
     @Override
@@ -238,6 +230,9 @@ public class RecipeServiceImpl implements RecipeService {
         if (recipeIds.isEmpty())
             return;
         recipeRepository.updateRecipesStatus(recipeIds, RecipeStatus.REMOVED);
+
+        for (Long recipeId : recipeIds)
+            addOutboxEvent(recipeId, "RECIPE", "RECIPE_REMOVED");
     }
 
     @Transactional
@@ -250,5 +245,13 @@ public class RecipeServiceImpl implements RecipeService {
     @Override
     public void removeFromCommentsCount(Long recipeId, Long count) {
         recipeRepository.removeFromCommentsCount(recipeId, count);
+    }
+
+    private void addOutboxEvent(Long aggregateId, String aggregateType, String eventType) {
+        OutboxEvent event = new OutboxEvent();
+        event.setAggregateType(aggregateType);
+        event.setAggregateId(aggregateId);
+        event.setEventType(eventType);
+        outboxEventRepository.save(event);
     }
 }
