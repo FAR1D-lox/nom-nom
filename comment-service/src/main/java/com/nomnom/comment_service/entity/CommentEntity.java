@@ -1,5 +1,7 @@
 package com.nomnom.comment_service.entity;
 
+import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.annotations.DynamicUpdate;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -11,7 +13,9 @@ import org.hibernate.annotations.UpdateTimestamp;
 import java.time.Instant;
 
 @Entity
-@Table(name = "comments")
+@DynamicUpdate
+@SQLRestriction("will_removed_at IS NULL")
+@Table(name = "comments", indexes = @Index(name = "idx_comments_will_removed_at", columnList = "will_removed_at"))
 @Getter
 @Setter
 @AllArgsConstructor
@@ -50,5 +54,8 @@ public class CommentEntity {
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    @Column(name = "will_removed_at", updatable = false)
+    private Instant willRemovedAt;
 
 }

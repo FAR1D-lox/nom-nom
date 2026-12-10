@@ -2,11 +2,31 @@ package com.nomnom.authorization_service.repository;
 
 import com.nomnom.authorization_service.entity.AuthorizationEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.NativeQuery;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.Optional;
 
 @Repository
 public interface AuthorizationRepository extends JpaRepository<AuthorizationEntity, Long> {
     Optional<AuthorizationEntity> findByUsername(String username);
+
+    @NativeQuery("SELECT EXISTS (SELECT 1 FROM auth WHERE username = :username OR mail = :mail)")
+    boolean existsIncludingRemoved(@Param("username") String username, @Param("mail") String mail);
+
+    @Modifying
+    @NativeQuery("""
+            DELETE FROM auth WHERE will_removed_at <= CURRENT_TIMESTAMP
+            """)
+    void purgeExpired();
+
+    @Modifying
+    @NativeQuery("""
+            UPDATE auth SET will_removed_at = :deadline
+            WHERE id = :id AND will_removed_at IS NULL
+            """)
+    void markRemoved(@Param("id") Long id, @Param("deadline") Instant deadline);
 }

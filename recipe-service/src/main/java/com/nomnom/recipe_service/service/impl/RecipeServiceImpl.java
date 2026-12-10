@@ -1,22 +1,24 @@
 package com.nomnom.recipe_service.service.impl;
 
+import com.nomnom.SoftDeleteSettings;
 import com.nomnom.ingredient.grpc.IngredientInfo;
 import com.nomnom.ingredient.grpc.IngredientResponseAllExist;
 import com.nomnom.ingredient.grpc.IngredientsAllResponseTitle;
 import com.nomnom.recipe_service.entity.OutboxEvent;
-import com.nomnom.recipe_service.exception.RecipeNotFoundException;
-import com.nomnom.recipe_service.grpc.IngredientClient;
 import com.nomnom.recipe_service.entity.RecipeEntity;
 import com.nomnom.recipe_service.entity.RecipeIngredientEntity;
 import com.nomnom.recipe_service.entity.RecipeIngredientId;
 import com.nomnom.recipe_service.enums.RecipeStatus;
 import com.nomnom.recipe_service.exception.EntityEmptyException;
+import com.nomnom.recipe_service.exception.RecipeNotFoundException;
 import com.nomnom.recipe_service.exception.ResourceBannedException;
 import com.nomnom.recipe_service.exception.RoleAlreadyAssignedException;
+import com.nomnom.recipe_service.grpc.IngredientClient;
 import com.nomnom.recipe_service.mapper.*;
 import com.nomnom.recipe_service.repository.OutboxEventRepository;
 import com.nomnom.recipe_service.repository.RecipeIngredientRepository;
 import com.nomnom.recipe_service.repository.RecipeRepository;
+import com.nomnom.recipe_service.repository.RemovedUserRepository;
 import com.nomnom.recipe_service.service.RecipeService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,9 +28,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -42,6 +44,7 @@ public class RecipeServiceImpl implements RecipeService {
     private final RecipeMapper mapper;
     private final IngredientClient grpcToIngredientService;
     private final OutboxEventRepository outboxEventRepository;
+    private final RemovedUserRepository removedUserRepository;
 
 
     @Override
@@ -98,6 +101,9 @@ public class RecipeServiceImpl implements RecipeService {
                     IngredientInfo info = ingredientsMap.get(
                             ing.getId().getIngredientId()
                     );
+                    if (info == null) {
+                        throw new RecipeNotFoundException("Recipe with id = " + recipeId + " has an unavailable ingredient");
+                    }
                     return new ResponseRecipeIngredientDto(
                             info.getId(),
                             info.getTitle(),
@@ -110,6 +116,11 @@ public class RecipeServiceImpl implements RecipeService {
     @Override
     @Transactional
     public ResponseRecipeDto editRecipe(Long userId, Long recipeId, RequestRecipeEditDto editDto) {
+        requireActiveUser(userId);
+        if (editDto.ingredients() != null) {
+            lockIngredients(editDto.ingredients());
+        }
+        recipeRepository.lockRecipe(recipeId);
         RecipeEntity recipe = recipeRepository.findByIdAndStatusNot(recipeId, RecipeStatus.REMOVED)
                 .orElseThrow(() -> new RecipeNotFoundException("Recipe with id = " + recipeId + " not found"));
         if (!recipe.getCreatorId().equals(userId))
@@ -146,10 +157,12 @@ public class RecipeServiceImpl implements RecipeService {
     @Override
     @Transactional
     public ResponseRecipeDto addRecipe(Long userId, RequestRecipeAddDto addDto) {
+        requireActiveUser(userId);
 
         if (addDto.ingredients() == null || addDto.ingredients().isEmpty())
             throw new EntityEmptyException("You cannot create recipe without ingredients");
 
+        lockIngredients(addDto.ingredients());
         RecipeEntity recipe = RecipeEntity.builder()
                 .title(addDto.title())
                 .creatorId(userId)
@@ -180,7 +193,7 @@ public class RecipeServiceImpl implements RecipeService {
         ).toList();
         recipeIngredientRepository.saveAll(ingredients);
 
-        addOutboxEvent(addedRecipe.getId(), "RECIPE", "RECIPE_ADDED");
+        addOutboxEvent(addedRecipe.getId(), OutboxEvent.RECIPE_ADDED);
 
         List<ResponseRecipeIngredientDto> addedIngredients = getIngredients(addedRecipe.getId());
         return mapper.toResponseDto(addedRecipe, addedIngredients, true);
@@ -189,69 +202,108 @@ public class RecipeServiceImpl implements RecipeService {
     @Override
     @Transactional
     public void removeRecipe(Long userId, Long recipeId) {
+        recipeRepository.lockRecipe(recipeId);
         RecipeEntity recipe = recipeRepository.findByIdAndStatusNot(recipeId, RecipeStatus.REMOVED)
                 .orElseThrow(() -> new RecipeNotFoundException("Recipe with id = " + recipeId + " not found"));
         if (!recipe.getCreatorId().equals(userId))
             throw new AccessDeniedException("You are not have permission to remove someone else's recipe");
-        recipe.setStatus(RecipeStatus.REMOVED);
-        recipeRepository.save(recipe);
-
-        addOutboxEvent(recipeId, "RECIPE", "RECIPE_REMOVED");
+        markRecipesRemoved(List.of(recipeId), Instant.now().plus(SoftDeleteSettings.RETENTION_PERIOD));
     }
 
     @Override
     @Transactional
     public void banRecipe(Long recipeId) {
+        recipeRepository.lockRecipe(recipeId);
         RecipeEntity recipe = recipeRepository.findByIdAndStatusNot(recipeId, RecipeStatus.REMOVED)
                 .orElseThrow(() -> new RecipeNotFoundException("Recipe with id = " + recipeId + " not found"));
         if (recipe.getStatus().equals(RecipeStatus.BANNED))
             throw new RoleAlreadyAssignedException("Recipe with id = " + recipeId + " already banned");
         recipe.setStatus(RecipeStatus.BANNED);
         recipeRepository.save(recipe);
+
+        addOutboxEvent(recipeId, OutboxEvent.RECIPE_BANNED);
     }
 
     @Override
     @Transactional
     public void unbanRecipe(Long recipeId) {
+        recipeRepository.lockRecipe(recipeId);
         RecipeEntity recipe = recipeRepository.findByIdAndStatusNot(recipeId, RecipeStatus.REMOVED)
                 .orElseThrow(() -> new RecipeNotFoundException("Recipe with id = " + recipeId + " not found"));
         if (!recipe.getStatus().equals(RecipeStatus.BANNED))
             throw new RoleAlreadyAssignedException("Recipe with id = " + recipeId + " hasn't banned yet");
         recipe.setStatus(RecipeStatus.ALLOWED);
         recipeRepository.save(recipe);
+
+        addOutboxEvent(recipeId, OutboxEvent.RECIPE_UNBANNED);
     }
 
 
     @Override
     @Transactional
     public void removeRecipesWithIngredient(Long ingredientId) {
-        Set<Long> recipeIds = recipeIngredientRepository
-                .findRecipeIdsByIngredientId(ingredientId);
-        if (recipeIds.isEmpty())
+        recipeRepository.lockIngredient(ingredientId);
+        List<Long> recipeIds = recipeIngredientRepository.findRecipeIdsByIngredientId(ingredientId);
+        recipeIds.forEach(id -> recipeRepository.lockRecipe(id));
+        markRecipesRemoved(recipeIngredientRepository.findRecipeIdsByIngredientId(ingredientId),
+                Instant.now().plus(SoftDeleteSettings.RETENTION_PERIOD));
+    }
+
+    @Override
+    @Transactional
+    public void removeRecipesByUser(Long userId) {
+        recipeRepository.lockUser(userId);
+        removedUserRepository.markRemoved(userId);
+        List<Long> recipeIds = recipeRepository.findIdsByCreatorId(userId);
+        recipeIds.forEach(id -> recipeRepository.lockRecipe(id));
+        markRecipesRemoved(recipeIds, Instant.now().plus(SoftDeleteSettings.RETENTION_PERIOD));
+    }
+
+    private void lockIngredients(List<RecipeIngredientDto> ingredients) {
+        ingredients.stream().map(RecipeIngredientDto::ingredientId).distinct().sorted()
+                .forEach(id -> recipeRepository.lockIngredient(id));
+    }
+
+    private void markRecipesRemoved(List<Long> recipeIds, Instant deadline) {
+        if (recipeIds.isEmpty()) {
             return;
-        recipeRepository.updateRecipesStatus(recipeIds, RecipeStatus.REMOVED);
-
-        for (Long recipeId : recipeIds)
-            addOutboxEvent(recipeId, "RECIPE", "RECIPE_REMOVED");
+        }
+        recipeRepository.markRemoved(recipeIds, RecipeStatus.REMOVED.ordinal(), deadline)
+                .forEach(id -> addOutboxEvent(id, OutboxEvent.RECIPE_REMOVED));
     }
 
     @Transactional
     @Override
-    public void addToCommentsCount(Long recipeId) {
-        recipeRepository.addToCommentsCount(recipeId);
+    public void addToCommentsCount(Long recipeId, Long eventId) {
+        if (recordCommentEvent(eventId)) {
+            recipeRepository.addToCommentsCount(recipeId);
+        }
     }
 
     @Transactional
     @Override
-    public void removeFromCommentsCount(Long recipeId, Long count) {
-        recipeRepository.removeFromCommentsCount(recipeId, count);
+    public void removeFromCommentsCount(Long recipeId, Long count, Long eventId) {
+        if (recordCommentEvent(eventId)) {
+            recipeRepository.removeFromCommentsCount(recipeId, count);
+        }
     }
 
-    private void addOutboxEvent(Long aggregateId, String aggregateType, String eventType) {
+    private boolean recordCommentEvent(Long eventId) {
+        return eventId == null || recipeRepository.recordCommentEvent(eventId) == 1;
+    }
+
+    private void addOutboxEvent(Long recipeId, String eventType) {
         OutboxEvent event = new OutboxEvent();
-        event.setAggregateType(aggregateType);
-        event.setAggregateId(aggregateId);
+        event.setAggregateType(OutboxEvent.AGGREGATE_TYPE);
+        event.setAggregateId(recipeId);
         event.setEventType(eventType);
         outboxEventRepository.save(event);
+    }
+
+    private void requireActiveUser(Long userId) {
+        recipeRepository.lockUser(userId);
+        if (removedUserRepository.existsById(userId)) {
+            throw new AccessDeniedException("User with id = " + userId + " has been removed");
+        }
     }
 }

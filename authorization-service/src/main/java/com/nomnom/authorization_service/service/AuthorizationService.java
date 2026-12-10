@@ -12,4 +12,6 @@ public interface AuthorizationService {
     LoginResponse login(LoginRequest request);
 
     AuthorizationEntity getUserById(Long userId);
+
+    void removeUser(Long userId);
 }

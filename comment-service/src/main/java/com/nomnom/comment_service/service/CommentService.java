@@ -45,4 +45,8 @@ public interface CommentService {
             Long commentId,
             ReactionOperation reactionOperation
     );
+
+    void removeCommentsByRecipe(Long recipeId);
+
+    void removeCommentsByUser(Long userId);
 }

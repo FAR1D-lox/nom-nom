@@ -1,13 +1,14 @@
 package com.nomnom.ingredient_service.service.impl;
 
+import com.nomnom.SoftDeleteSettings;
 import com.nomnom.IngredientRemovedEvent;
 import com.nomnom.ingredient_service.entity.IngredientEntity;
 import com.nomnom.ingredient_service.entity.OutboxEvent;
-import com.nomnom.ingredient_service.repository.IngredientRepository;
 import com.nomnom.ingredient_service.mapper.IngredientMapper;
 import com.nomnom.ingredient_service.mapper.RequestAddIngredientDto;
 import com.nomnom.ingredient_service.mapper.RequestEditIngredientDto;
 import com.nomnom.ingredient_service.mapper.ResponseIngredientDto;
+import com.nomnom.ingredient_service.repository.IngredientRepository;
 import com.nomnom.ingredient_service.repository.OutboxEventRepository;
 import com.nomnom.ingredient_service.service.IngredientService;
 import jakarta.persistence.EntityExistsException;
@@ -61,16 +62,17 @@ public class IngredientServiceImpl implements IngredientService {
     @Transactional
     @Override
     public void removeIngredient(Long ingredientId) {
-        boolean isDeleted = ingredientRepository.deleteByIdAndReturnCount(ingredientId) == 1;
-        if (!isDeleted)
+        Instant removalDeadline = Instant.now().plus(SoftDeleteSettings.RETENTION_PERIOD);
+        int markedIngredients = ingredientRepository.markRemoved(ingredientId, removalDeadline);
+        if (markedIngredients == 0)
             throw new EntityNotFoundException("Ingredient with id = " + ingredientId + " not found");
 
         IngredientRemovedEvent event = new IngredientRemovedEvent(ingredientId);
 
         OutboxEvent outboxEvent = new OutboxEvent();
-        outboxEvent.setAggregateType("INGREDIENT");
+        outboxEvent.setAggregateType(OutboxEvent.AGGREGATE_TYPE);
         outboxEvent.setAggregateId(ingredientId);
-        outboxEvent.setEventType("INGREDIENT_REMOVED");
+        outboxEvent.setEventType(OutboxEvent.INGREDIENT_REMOVED);
         outboxEvent.setPayload(objectMapper.writeValueAsString(event));
         outboxEvent.setCreatedAt(Instant.now());
 

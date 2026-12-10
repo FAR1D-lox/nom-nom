@@ -1,7 +1,6 @@
 package com.nomnom;
 
-public record CommentRemovedEvent(
-        Long recipeId,
-        Long removedCount
-) {
+import java.util.List;
+
+public record CommentRemovedEvent(Long recipeId, List<Long> commentIds, Long eventId) {
 }

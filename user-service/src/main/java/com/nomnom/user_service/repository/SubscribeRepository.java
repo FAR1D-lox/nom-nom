@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.List;
 
 public interface SubscribeRepository extends JpaRepository<SubscribeEntity, Long> {
@@ -16,16 +17,18 @@ public interface SubscribeRepository extends JpaRepository<SubscribeEntity, Long
     @Query(value = """
         SELECT u.*\s
         FROM users u\s
-        INNER JOIN (SELECT subscriber_id FROM subscribes WHERE subscription_id = :user_id) s\s
-        ON u.id = s.subscriber_id
+        INNER JOIN (SELECT subscriber_id FROM subscribes WHERE subscription_id = :user_id AND will_removed_at IS NULL) s\s
+        ON u.id = s.subscriber_id\s
+        WHERE u.will_removed_at IS NULL
         """, nativeQuery = true)
     List<UserEntity> findSubscribersById(@Param("user_id") Long userId, Pageable pageable);
 
     @Query(value = """
         SELECT u.*\s
         FROM users AS u\s
-        INNER JOIN (SELECT subscription_id FROM subscribes WHERE subscriber_id = :user_id) AS s\s
+        INNER JOIN (SELECT subscription_id FROM subscribes WHERE subscriber_id = :user_id AND will_removed_at IS NULL) AS s\s
         ON s.subscription_id = u.id
+        WHERE u.will_removed_at IS NULL
         """, nativeQuery = true)
     List<UserEntity> findSubscriptionsById(@Param("user_id") Long userId, Pageable pageable);
 
@@ -34,10 +37,41 @@ public interface SubscribeRepository extends JpaRepository<SubscribeEntity, Long
     @Modifying(clearAutomatically = true)
     @NativeQuery("""
             DELETE FROM subscribes
-            WHERE subscriber_id = :my_id AND subscription_id = :other_id
+            WHERE subscriber_id = :my_id AND subscription_id = :other_id AND will_removed_at IS NULL
             """)
     void deleteBySubscriberIdAndSubscriptionId(
             @Param("my_id") Long myId,
             @Param("other_id") Long otherId
     );
+
+    @Modifying
+    @NativeQuery("""
+            DELETE FROM subscribes WHERE will_removed_at <= CURRENT_TIMESTAMP
+            """)
+    void purgeExpired();
+
+    @Modifying
+    @NativeQuery("""
+            WITH removed AS (
+                UPDATE subscribes SET will_removed_at = :deadline
+                WHERE (subscriber_id = :id OR subscription_id = :id) AND will_removed_at IS NULL
+                RETURNING subscriber_id, subscription_id
+            ), affected AS (
+                SELECT subscription_id AS id, true AS follower_lost
+                FROM removed WHERE subscriber_id = :id
+                UNION ALL
+                SELECT subscriber_id, false
+                FROM removed WHERE subscription_id = :id
+            )
+            UPDATE users u
+            SET subscribers_count = GREATEST(u.subscribers_count - counts.followers, 0),
+                subscriptions_count = GREATEST(u.subscriptions_count - counts.following, 0)
+            FROM (
+                SELECT id, COUNT(*) FILTER (WHERE follower_lost) AS followers,
+                           COUNT(*) FILTER (WHERE NOT follower_lost) AS following
+                FROM affected GROUP BY id
+            ) counts
+            WHERE u.id = counts.id AND u.will_removed_at IS NULL
+            """)
+    void markRemovedByUser(@Param("id") Long userId, @Param("deadline") Instant deadline);
 }

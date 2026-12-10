@@ -16,18 +16,20 @@ import java.util.List;
 @Slf4j
 public class OutboxPublisher {
 
+    private static final long OUTBOX_POLL_INTERVAL_MS = 1_000;
+
     private final OutboxEventRepository repository;
     private final KafkaTemplate<String, String> kafkaTemplate;
 
     private static final String USER_REGISTERED_TOPIC = "user-registered-topic";
 
-    @Scheduled(fixedDelay = 1000)
+    @Scheduled(fixedDelay = OUTBOX_POLL_INTERVAL_MS)
     public void publishEvent() {
         List<OutboxEvent> events = repository.findTop100ByPublishedAtIsNullOrderByIdAsc();
         for (OutboxEvent event : events) {
             try {
                 String topic = switch (event.getEventType()) {
-                    case "USER_REGISTERED" -> USER_REGISTERED_TOPIC;
+                    case OutboxEvent.USER_REGISTERED -> USER_REGISTERED_TOPIC;
                     default -> throw new IllegalArgumentException(
                             "Unknown event type: " + event.getEventType()
                     );
@@ -39,6 +41,7 @@ public class OutboxPublisher {
                 ).get();
 
                 event.setPublishedAt(Instant.now());
+                repository.save(event);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 log.error("Outbox publishing interrupted", e);

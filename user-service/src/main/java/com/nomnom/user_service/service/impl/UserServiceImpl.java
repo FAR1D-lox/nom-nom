@@ -1,27 +1,32 @@
 package com.nomnom.user_service.service.impl;
 
+import com.nomnom.SoftDeleteSettings;
 import com.nomnom.UserRegisteredEvent;
-import com.nomnom.user_service.mapper.ResponseUserProfileDto;
-import com.nomnom.user_service.mapper.UserMapper;
-import com.nomnom.user_service.entity.SubscribeEntity;
-import com.nomnom.user_service.exception.PrivateProfileException;
 import com.nomnom.user_service.SubscribeVision;
+import com.nomnom.user_service.entity.OutboxEvent;
+import com.nomnom.user_service.entity.SubscribeEntity;
+import com.nomnom.user_service.entity.UserEntity;
+import com.nomnom.user_service.exception.PrivateProfileException;
 import com.nomnom.user_service.exception.SubscriptionExistsException;
 import com.nomnom.user_service.exception.SubscriptionNotFoundException;
-import com.nomnom.user_service.repository.UserRepository;
 import com.nomnom.user_service.exception.UsernameTakenException;
 import com.nomnom.user_service.mapper.RequestEditUserProfileDto;
-import com.nomnom.user_service.entity.UserEntity;
+import com.nomnom.user_service.mapper.ResponseUserProfileDto;
+import com.nomnom.user_service.mapper.UserMapper;
+import com.nomnom.user_service.repository.OutboxEventRepository;
+import com.nomnom.user_service.repository.RemovedUserRepository;
 import com.nomnom.user_service.repository.SubscribeRepository;
+import com.nomnom.user_service.repository.UserRepository;
 import com.nomnom.user_service.service.UserService;
 import jakarta.persistence.EntityNotFoundException;
-import org.springframework.security.access.AccessDeniedException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 
 @Service
@@ -32,6 +37,8 @@ public class UserServiceImpl implements UserService {
     private final UserRepository userRepository;
     private final SubscribeRepository subscribeRepository;
     private final UserMapper userMapper;
+    private final OutboxEventRepository outboxEventRepository;
+    private final RemovedUserRepository removedUserRepository;
 
     @Override
     public ResponseUserProfileDto getProfile(Long userId) {
@@ -46,6 +53,7 @@ public class UserServiceImpl implements UserService {
             Long userId,
             RequestEditUserProfileDto edit,
             boolean haveAllPermission) {
+        userRepository.lockUser(userId);
         UserEntity user = userRepository.findById(userId)
             .orElseThrow(() -> new EntityNotFoundException("User with id = " + userId + " not found"));
 
@@ -123,6 +131,8 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public void addSubscription(Long myId, Long otherId) {
+        userRepository.lockUser(Math.min(myId, otherId));
+        userRepository.lockUser(Math.max(myId, otherId));
         if (!userRepository.existsById(myId)) {
             throw new EntityNotFoundException("User with id = " + myId + " not found");
         }
@@ -151,6 +161,8 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public void removeSubscription(Long myId, Long otherId) {
+        userRepository.lockUser(Math.min(myId, otherId));
+        userRepository.lockUser(Math.max(myId, otherId));
         if (!userRepository.existsById(myId)) {
             throw new EntityNotFoundException("User with id = " + myId + " not found");
         }
@@ -167,6 +179,10 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public void createUserProfile(UserRegisteredEvent event) {
+        userRepository.lockUser(event.id());
+        if (removedUserRepository.existsById(event.id()) || userRepository.existsById(event.id())) {
+            return;
+        }
         UserEntity user = UserEntity
                 .builder()
                 .id(event.id())
@@ -175,5 +191,27 @@ public class UserServiceImpl implements UserService {
                 .subscribeVision(SubscribeVision.VISIBLE)
                 .build();
         userRepository.save(user);
+    }
+
+    @Override
+    @Transactional
+    public void removeProfile(Long userId) {
+        userRepository.lockUser(userId);
+        Instant deadline = Instant.now().plus(SoftDeleteSettings.RETENTION_PERIOD);
+        if (userRepository.markRemoved(userId, deadline) == 0) {
+            if (removedUserRepository.existsById(userId)) {
+                return;
+            }
+            throw new EntityNotFoundException("User with id = " + userId + " not found");
+        }
+
+        removedUserRepository.markRemoved(userId);
+        subscribeRepository.markRemovedByUser(userId, deadline);
+
+        OutboxEvent event = new OutboxEvent();
+        event.setAggregateId(userId);
+        event.setAggregateType(OutboxEvent.AGGREGATE_TYPE);
+        event.setEventType(OutboxEvent.USER_REMOVED);
+        outboxEventRepository.save(event);
     }
 }

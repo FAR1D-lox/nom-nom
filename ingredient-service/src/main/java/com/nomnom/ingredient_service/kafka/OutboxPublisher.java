@@ -16,18 +16,20 @@ import java.util.List;
 @Slf4j
 public class OutboxPublisher {
 
+    private static final long OUTBOX_POLL_INTERVAL_MS = 1_000;
+
     private final OutboxEventRepository repository;
     private final KafkaTemplate<String, String> kafkaTemplate;
 
     private static final String INGREDIENT_REMOVED_TOPIC = "ingredient-removed-topic";
 
-    @Scheduled(fixedDelay = 1000)
+    @Scheduled(fixedDelay = OUTBOX_POLL_INTERVAL_MS)
     public void publishEvent() {
         List<OutboxEvent> events = repository.findTop100ByPublishedAtIsNullOrderByIdAsc();
         for (OutboxEvent event : events) {
             try {
                 String topic = switch (event.getEventType()) {
-                    case "INGREDIENT_REMOVED" -> INGREDIENT_REMOVED_TOPIC;
+                    case OutboxEvent.INGREDIENT_REMOVED -> INGREDIENT_REMOVED_TOPIC;
                     default -> throw new IllegalArgumentException(
                             "Unknown event type: " + event.getEventType()
                     );

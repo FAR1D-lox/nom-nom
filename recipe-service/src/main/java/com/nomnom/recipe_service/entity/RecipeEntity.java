@@ -1,5 +1,7 @@
 package com.nomnom.recipe_service.entity;
 
+import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.annotations.DynamicUpdate;
 import com.nomnom.recipe_service.enums.DietType;
 import com.nomnom.recipe_service.enums.DishTaste;
 import com.nomnom.recipe_service.enums.DishType;
@@ -17,7 +19,9 @@ import java.util.HashSet;
 import java.util.Set;
 
 @Entity
-@Table(name = "recipes")
+@DynamicUpdate
+@SQLRestriction("will_removed_at IS NULL")
+@Table(name = "recipes", indexes = @Index(name = "idx_recipes_will_removed_at", columnList = "will_removed_at"))
 @Getter
 @Setter
 @Builder
@@ -87,5 +91,8 @@ public class RecipeEntity {
 
     @Column(name = "preview_url")
     private String previewUrl;
+
+    @Column(name = "will_removed_at", updatable = false)
+    private Instant willRemovedAt;
 
 }

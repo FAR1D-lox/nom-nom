@@ -1,9 +1,11 @@
 package com.nomnom.comment_service.service.impl;
 
+import com.nomnom.SoftDeleteSettings;
 import com.nomnom.CommentAddedEvent;
 import com.nomnom.CommentRemovedEvent;
 import com.nomnom.ReactionOperation;
 import com.nomnom.comment_service.entity.CommentEntity;
+import com.nomnom.comment_service.entity.ExistingRecipe;
 import com.nomnom.comment_service.entity.OutboxEvent;
 import com.nomnom.comment_service.mapper.CommentMapper;
 import com.nomnom.comment_service.mapper.RequestAddCommentDto;
@@ -12,20 +14,26 @@ import com.nomnom.comment_service.mapper.ResponseCommentDto;
 import com.nomnom.comment_service.repository.CommentRepository;
 import com.nomnom.comment_service.repository.ExistingRecipeRepository;
 import com.nomnom.comment_service.repository.OutboxEventRepository;
+import com.nomnom.comment_service.repository.RemovedUserRepository;
 import com.nomnom.comment_service.service.CommentService;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.stereotype.Service;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.Instant;
 import java.util.List;
 
 @Service
 @RequiredArgsConstructor
 public class CommentServiceImpl implements CommentService {
+
+    private static final int CURSOR_PAGE_NUMBER = 0;
+    private static final int MIN_PAGE_SIZE = 1;
+    private static final int MAX_PAGE_SIZE = 100;
 
     private final CommentRepository commentRepository;
     private final ExistingRecipeRepository existingRecipeRepository;
@@ -33,36 +41,42 @@ public class CommentServiceImpl implements CommentService {
 
     private final ObjectMapper objectMapper;
     private final OutboxEventRepository outboxEventRepository;
+    private final RemovedUserRepository removedUserRepository;
 
 
     @Override
     public List<ResponseCommentDto> getParentCommentsByRecipe(Long recipeId, Long cursor, int size) {
-        if (size < 1 || size > 100)
-            throw new IllegalArgumentException("Size must be between 1 and 100");
-        if (!existingRecipeRepository.existsById(recipeId))
-            throw new EntityNotFoundException("Recipe with id = " + recipeId + " doesn't exist");
+        if (size < MIN_PAGE_SIZE || size > MAX_PAGE_SIZE)
+            throw new IllegalArgumentException("Size must be between " + MIN_PAGE_SIZE + " and " + MAX_PAGE_SIZE);
+        ExistingRecipe recipe = existingRecipeRepository.findById(recipeId)
+                .orElseThrow(() -> new EntityNotFoundException("Recipe with id = " + recipeId + " doesn't exist"));
+        if (recipe.isBanned())
+            throw new AccessDeniedException("Recipe with id = " + recipeId + " has banned");
         List<CommentEntity> comments = cursor == null
                 ? commentRepository.findByRecipeIdAndParentIdIsNullOrderByIdDesc(
-                        recipeId, PageRequest.of(0, size))
+                        recipeId, PageRequest.of(CURSOR_PAGE_NUMBER, size))
                 : commentRepository.findByRecipeIdAndParentIdIsNullAndIdLessThanOrderByIdDesc(
-                        recipeId, cursor, PageRequest.of(0, size));
+                        recipeId, cursor, PageRequest.of(CURSOR_PAGE_NUMBER, size));
 
         return comments.stream().map(commentMapper::toResponseDto).toList();
     }
 
     @Override
     public List<ResponseCommentDto> getChildCommentsByRecipeAndParent(Long recipeId, Long parentId, Long cursor, int size) {
-        if (size < 1 || size > 100)
-            throw new IllegalArgumentException("Size must be between 1 and 100");
-        if (!existingRecipeRepository.existsById(recipeId))
-            throw new EntityNotFoundException("Recipe with id = " + recipeId + " doesn't exist");
+        if (size < MIN_PAGE_SIZE || size > MAX_PAGE_SIZE)
+            throw new IllegalArgumentException("Size must be between " + MIN_PAGE_SIZE + " and " + MAX_PAGE_SIZE);
+        ExistingRecipe recipe = existingRecipeRepository.findById(recipeId)
+                .orElseThrow(() -> new EntityNotFoundException("Recipe with id = " + recipeId + " doesn't exist"));
+        if (recipe.isBanned())
+            throw new AccessDeniedException("Recipe with id = " + recipeId + " has banned");
         if (!commentRepository.existsByIdAndRecipeId(parentId, recipeId))
             throw new EntityNotFoundException("Parent comment not found");
+
         List<CommentEntity> comments = cursor == null
                 ? commentRepository.findByRecipeIdAndParentIdOrderByIdDesc(
-                        recipeId, parentId, PageRequest.of(0, size))
+                        recipeId, parentId, PageRequest.of(CURSOR_PAGE_NUMBER, size))
                 : commentRepository.findByRecipeIdAndParentIdAndIdLessThanOrderByIdDesc(
-                        recipeId, parentId, cursor, PageRequest.of(0, size));
+                        recipeId, parentId, cursor, PageRequest.of(CURSOR_PAGE_NUMBER, size));
 
         return comments.stream().map(commentMapper::toResponseDto).toList();
     }
@@ -70,8 +84,12 @@ public class CommentServiceImpl implements CommentService {
     @Override
     @Transactional
     public ResponseCommentDto addComment(Long userId, Long recipeId, RequestAddCommentDto addDto) {
-        if (!existingRecipeRepository.existsById(recipeId))
-            throw new EntityNotFoundException("Recipe with id = " + recipeId + " doesn't exist");
+        requireActiveUser(userId);
+        commentRepository.lockRecipe(recipeId);
+        ExistingRecipe recipe = existingRecipeRepository.findById(recipeId)
+                .orElseThrow(() -> new EntityNotFoundException("Recipe with id = " + recipeId + " doesn't exist"));
+        if (recipe.isBanned())
+            throw new AccessDeniedException("Recipe with id = " + recipeId + " has banned");
 
         if (addDto.parentId() != null &&
                 !commentRepository.existsByIdAndRecipeId(addDto.parentId(), recipeId)) {
@@ -81,14 +99,14 @@ public class CommentServiceImpl implements CommentService {
         CommentEntity comment = commentMapper.dtoToEntity(addDto, recipeId, userId);
         CommentEntity saved = commentRepository.save(comment);
 
-        CommentAddedEvent payload = new CommentAddedEvent(recipeId);
-        OutboxEvent event = new OutboxEvent();
-        event.setAggregateType("COMMENT");
-        event.setAggregateId(saved.getRecipeId());
-        event.setEventType("COMMENT_ADDED");
-        event.setPayload(objectMapper.writeValueAsString(payload));
+        if (addDto.parentId() != null) {
+            commentRepository.incrementAncestorsCommentsCount(
+                    addDto.parentId(), recipeId
+            );
+        }
 
-        outboxEventRepository.save(event);
+        enqueue(recipeId, OutboxEvent.COMMENT_ADDED,
+                objectMapper.writeValueAsString(new CommentAddedEvent(recipeId, saved.getId(), null)));
 
         return commentMapper.toResponseDto(saved);
     }
@@ -96,8 +114,12 @@ public class CommentServiceImpl implements CommentService {
     @Override
     @Transactional
     public ResponseCommentDto editComment(Long userId, Long recipeId, Long commentId, RequestEditCommentDto editDto) {
-        if (!existingRecipeRepository.existsById(recipeId))
-            throw new EntityNotFoundException("Recipe with id = " + recipeId + " doesn't exist");
+        requireActiveUser(userId);
+        commentRepository.lockRecipe(recipeId);
+        ExistingRecipe recipe = existingRecipeRepository.findById(recipeId)
+                .orElseThrow(() -> new EntityNotFoundException("Recipe with id = " + recipeId + " doesn't exist"));
+        if (recipe.isBanned())
+            throw new AccessDeniedException("Recipe with id = " + recipeId + " has banned");
 
         CommentEntity comment = commentRepository.findByIdAndRecipeId(commentId, recipeId)
                 .orElseThrow(() -> new EntityNotFoundException(
@@ -113,28 +135,74 @@ public class CommentServiceImpl implements CommentService {
     @Override
     @Transactional
     public void removeComment(Long userId, Long recipeId, Long commentId) {
-        if (!existingRecipeRepository.existsById(recipeId))
-            throw new EntityNotFoundException("Recipe with id = " + recipeId + " doesn't exist");
+        requireActiveUser(userId);
+        commentRepository.lockRecipe(recipeId);
+        ExistingRecipe recipe = existingRecipeRepository.findById(recipeId)
+                .orElseThrow(() -> new EntityNotFoundException("Recipe with id = " + recipeId + " doesn't exist"));
+        if (recipe.isBanned())
+            throw new AccessDeniedException("Recipe with id = " + recipeId + " has banned");
         CommentEntity comment = commentRepository.findByIdAndRecipeId(commentId, recipeId)
                 .orElseThrow(() -> new EntityNotFoundException(
                         "Comment with id = " + commentId + " not found"
                 ));
         if (!userId.equals(comment.getAuthorId()))
-            throw new AccessDeniedException("You cannot delete another user's comment");
+            throw new AccessDeniedException("You cannot remove another user's comment");
 
-        Long deletedCount = commentRepository.deleteCommentTree(commentId);
-        CommentRemovedEvent payload = new CommentRemovedEvent(recipeId, deletedCount);
+        removeCommentTrees(recipeId, commentId, null);
+    }
+
+    @Override
+    @Transactional
+    public void removeCommentsByRecipe(Long recipeId) {
+        List<Long> removed = commentRepository.markRemovedByRecipe(recipeId, Instant.now().plus(SoftDeleteSettings.RETENTION_PERIOD));
+        enqueueCommentRemoval(recipeId, removed);
+    }
+
+    @Override
+    @Transactional
+    public void removeCommentsByUser(Long userId) {
+        commentRepository.lockUser(userId);
+        removedUserRepository.markRemoved(userId);
+        for (Long recipeId : commentRepository.findRecipeIdsByAuthorId(userId)) {
+            commentRepository.lockRecipe(recipeId);
+            removeCommentTrees(recipeId, null, userId);
+        }
+    }
+
+    private void removeCommentTrees(Long recipeId, Long commentId, Long authorId) {
+        boolean removeByAuthor = commentId == null;
+        Long targetId = removeByAuthor ? authorId : commentId;
+        Instant removalDeadline = Instant.now().plus(SoftDeleteSettings.RETENTION_PERIOD);
+        List<Long> removed = commentRepository.markTreesRemoved(recipeId, targetId, removeByAuthor, removalDeadline);
+
+        enqueueCommentRemoval(recipeId, removed);
+    }
+
+    private void enqueueCommentRemoval(Long recipeId, List<Long> commentIds) {
+        if (!commentIds.isEmpty()) {
+            CommentRemovedEvent event = new CommentRemovedEvent(recipeId, commentIds, null);
+            enqueue(recipeId, OutboxEvent.COMMENT_REMOVED, objectMapper.writeValueAsString(event));
+        }
+    }
+
+    private void enqueue(Long aggregateId, String eventType, String payload) {
         OutboxEvent event = new OutboxEvent();
-        event.setAggregateId(recipeId);
-        event.setAggregateType("COMMENT");
-        event.setEventType("COMMENT_REMOVED");
-        event.setPayload(objectMapper.writeValueAsString(payload));
-
+        event.setAggregateId(aggregateId);
+        event.setAggregateType(OutboxEvent.AGGREGATE_TYPE);
+        event.setEventType(eventType);
+        event.setPayload(payload);
         outboxEventRepository.save(event);
     }
 
     @Override
     public void updateCommentReactions(Long recipeId, Long commentId, ReactionOperation reactionOperation) {
 
+    }
+
+    private void requireActiveUser(Long userId) {
+        commentRepository.lockUser(userId);
+        if (removedUserRepository.existsById(userId)) {
+            throw new AccessDeniedException("User with id = " + userId + " has been removed");
+        }
     }
 }

@@ -22,4 +22,6 @@ public interface UserService {
     void createUserProfile(UserRegisteredEvent event);
 
     List<ResponseUserProfileDto> getAllProfiles();
+
+    void removeProfile(Long userId);
 }

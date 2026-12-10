@@ -19,7 +19,9 @@ public interface RecipeService {
 
     void removeRecipesWithIngredient(Long ingredientId);
 
-    void addToCommentsCount(Long recipeId);
+    void addToCommentsCount(Long recipeId, Long eventId);
 
-    void removeFromCommentsCount(Long recipeId, Long count);
+    void removeFromCommentsCount(Long recipeId, Long count, Long eventId);
+
+    void removeRecipesByUser(Long userId);
 }

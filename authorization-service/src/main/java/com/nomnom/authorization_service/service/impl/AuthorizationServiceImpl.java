@@ -1,13 +1,14 @@
 package com.nomnom.authorization_service.service.impl;
 
+import com.nomnom.SoftDeleteSettings;
 import com.nomnom.UserRegisteredEvent;
 import com.nomnom.UserRole;
-import com.nomnom.authorization_service.entity.OutboxEvent;
-import com.nomnom.authorization_service.exception.EntityAlreadyExistsException;
-import com.nomnom.authorization_service.entity.AuthorizationEntity;
 import com.nomnom.authorization_service.dto.LoginRequest;
 import com.nomnom.authorization_service.dto.LoginResponse;
 import com.nomnom.authorization_service.dto.RegisterRequest;
+import com.nomnom.authorization_service.entity.AuthorizationEntity;
+import com.nomnom.authorization_service.entity.OutboxEvent;
+import com.nomnom.authorization_service.exception.EntityAlreadyExistsException;
 import com.nomnom.authorization_service.repository.AuthorizationRepository;
 import com.nomnom.authorization_service.repository.OutboxEventRepository;
 import com.nomnom.authorization_service.service.AuthorizationService;
@@ -18,6 +19,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
+
+import java.time.Instant;
 
 @Service
 @Slf4j
@@ -32,8 +35,9 @@ public class AuthorizationServiceImpl implements AuthorizationService {
 
     @Transactional
     public LoginResponse register(RegisterRequest request) {
-        if (authorizationRepository.findByUsername(request.username()).isPresent()) {
-            throw new EntityAlreadyExistsException("User with username " + request.username() + " already exists");
+        if (authorizationRepository.existsIncludingRemoved(request.username(), request.mail())) {
+            throw new EntityAlreadyExistsException("User with username " + request.username() +
+                    " or with mail " + request.mail() + " already exists");
         }
 
         AuthorizationEntity user = AuthorizationEntity
@@ -50,9 +54,9 @@ public class AuthorizationServiceImpl implements AuthorizationService {
                 savedUser.getRole());
 
         OutboxEvent outboxEvent = new OutboxEvent();
-        outboxEvent.setAggregateType("AUTH");
+        outboxEvent.setAggregateType(OutboxEvent.AGGREGATE_TYPE);
         outboxEvent.setAggregateId(savedUser.getId());
-        outboxEvent.setEventType("USER_REGISTERED");
+        outboxEvent.setEventType(OutboxEvent.USER_REGISTERED);
         outboxEvent.setPayload(objectMapper.writeValueAsString(event));
 
         outboxEventRepository.save(outboxEvent);
@@ -78,4 +82,9 @@ public class AuthorizationServiceImpl implements AuthorizationService {
                 .orElseThrow(() -> new EntityNotFoundException("User not found with userId: " + userId));
     }
 
+    @Override
+    @Transactional
+    public void removeUser(Long userId) {
+        authorizationRepository.markRemoved(userId, Instant.now().plus(SoftDeleteSettings.RETENTION_PERIOD));
+    }
 }
