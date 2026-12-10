@@ -1,5 +1,6 @@
 package com.nomnom.user_service.service;
 
+import com.nomnom.UserModerationEvent;
 import com.nomnom.UserRegisteredEvent;
 import com.nomnom.user_service.mapper.RequestEditUserProfileDto;
 import com.nomnom.user_service.mapper.ResponseUserProfileDto;
@@ -22,4 +23,10 @@ public interface UserService {
     void createUserProfile(UserRegisteredEvent event);
 
     List<ResponseUserProfileDto> getAllProfiles();
+
+    void removeProfile(Long userId);
+
+    void restoreProfile(Long userId, Long deletionId);
+
+    void applyModeration(UserModerationEvent event);
 }

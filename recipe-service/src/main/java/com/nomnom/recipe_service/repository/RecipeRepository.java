@@ -8,23 +8,15 @@ import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
-import java.util.Set;
-
 
 public interface RecipeRepository extends JpaRepository<RecipeEntity, Long> {
     Optional<RecipeEntity> findByIdAndStatusNot(Long recipeId, RecipeStatus status);
 
-    @Modifying(
-            flushAutomatically = true,
-            clearAutomatically = true)
-    @Query("""
-        UPDATE RecipeEntity r
-        SET r.status = :status
-        WHERE r.id IN :recipeIds""")
-    void updateRecipesStatus(
-            @Param("recipeIds") Set<Long> recipeIds,
-            @Param("status") RecipeStatus status);
+    @Query("SELECT r.id FROM RecipeEntity r WHERE r.creatorId = :userId ORDER BY r.id")
+    List<Long> findIdsByCreatorId(@Param("userId") Long userId);
 
     @Modifying
     @NativeQuery("""
@@ -43,4 +35,98 @@ public interface RecipeRepository extends JpaRepository<RecipeEntity, Long> {
             @Param("recipeId") Long recipeId,
             @Param("count") Long count
     );
+
+    @NativeQuery("""
+            SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('recipe:' || CAST(:recipeId AS text), 0))
+            """)
+    Integer lockRecipe(@Param("recipeId") Long recipeId);
+
+    @NativeQuery("""
+            SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('ingredient:' || CAST(:ingredientId AS text), 0))
+            """)
+    Integer lockIngredient(@Param("ingredientId") Long ingredientId);
+
+    @NativeQuery("""
+            SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('user:' || CAST(:userId AS text), 0))
+            """)
+    Integer lockUser(@Param("userId") Long userId);
+
+    @NativeQuery("""
+            WITH marked AS (
+                UPDATE recipes SET will_removed_at = :deadline, status_before_removal = status, status = :removedStatus
+                WHERE id IN (:ids) AND will_removed_at IS NULL
+                RETURNING id
+            ) SELECT id FROM marked
+            """)
+    List<Long> markRemoved(@Param("ids") List<Long> recipeIds, @Param("removedStatus") int removedStatus, @Param("deadline") Instant deadline);
+
+    @Modifying
+    @NativeQuery("""
+            WITH expired AS (
+                DELETE FROM recipes WHERE will_removed_at <= CURRENT_TIMESTAMP RETURNING id
+            )
+            DELETE FROM recipes_ingredients WHERE recipe_id IN (SELECT id FROM expired)
+            """)
+    void purgeExpired();
+
+    @Modifying
+    @NativeQuery("""
+            INSERT INTO processed_comment_events (id) VALUES (:id) ON CONFLICT DO NOTHING
+            """)
+    int recordCommentEvent(@Param("id") Long eventId);
+
+    @Modifying
+    @NativeQuery("""
+            INSERT INTO processed_reaction_events (id) VALUES (:eventId)
+            ON CONFLICT (id) DO NOTHING
+            """)
+    int recordReactionEvent(@Param("eventId") Long eventId);
+
+    @Modifying
+    @NativeQuery("""
+            UPDATE recipes
+            SET likes_count = likes_count + :likesChange,
+                dislikes_count = dislikes_count + :dislikesChange
+            WHERE id = :targetId
+            """)
+    void updateReactionCounts(
+            @Param("targetId") Long targetId,
+            @Param("likesChange") int likesChange,
+            @Param("dislikesChange") int dislikesChange);
+
+    @Modifying
+    @NativeQuery("UPDATE recipes SET manually_removed = true WHERE id = :id")
+    void markManuallyRemoved(@Param("id") Long recipeId);
+
+    @Modifying
+    @NativeQuery("INSERT INTO removed_ingredients (id) VALUES (:id) ON CONFLICT DO NOTHING")
+    void rememberRemovedIngredient(@Param("id") Long ingredientId);
+
+    @NativeQuery("SELECT id FROM recipes WHERE creator_id = :ownerId AND will_removed_at IS NOT NULL ORDER BY id")
+    List<Long> findRemovedIdsByCreator(@Param("ownerId") Long ownerId);
+
+    @Modifying
+    @NativeQuery("""
+            UPDATE recipes SET manually_removed = false
+            WHERE id = :recipeId AND creator_id = :ownerId
+              AND will_removed_at > CURRENT_TIMESTAMP AND will_removed_at <= :eligibleDeadline
+            """)
+    int releaseManualRemoval(@Param("recipeId") Long recipeId, @Param("ownerId") Long ownerId,
+                             @Param("eligibleDeadline") Instant eligibleDeadline);
+
+    @NativeQuery("""
+            WITH restored AS (
+                UPDATE recipes r
+                SET will_removed_at = NULL, status = r.status_before_removal, status_before_removal = NULL
+                WHERE r.id IN (:ids) AND r.will_removed_at > CURRENT_TIMESTAMP
+                  AND r.status_before_removal IS NOT NULL AND NOT r.manually_removed
+                  AND NOT EXISTS (SELECT 1 FROM removed_users u WHERE u.id = r.creator_id)
+                  AND NOT EXISTS (
+                     SELECT 1 FROM recipes_ingredients ri JOIN removed_ingredients i ON i.id = ri.ingredient_id
+                     WHERE ri.recipe_id = r.id
+                  )
+                RETURNING id
+            ) SELECT id FROM restored
+            """)
+    List<Long> restoreEligible(@Param("ids") List<Long> recipeIds);
 }

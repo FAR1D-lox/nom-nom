@@ -13,6 +13,14 @@ import java.time.Instant;
 @Setter
 public class OutboxEvent {
 
+    public static final String AGGREGATE_TYPE = "RECIPE";
+    public static final String RECIPE_ADDED = "RECIPE_ADDED";
+    public static final String RECIPE_RESTORED = "RECIPE_RESTORED";
+    public static final String RECIPE_REMOVED = "RECIPE_REMOVED";
+    public static final String RECIPE_BANNED = "RECIPE_BANNED";
+    public static final String RECIPE_UNBANNED = "RECIPE_UNBANNED";
+
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

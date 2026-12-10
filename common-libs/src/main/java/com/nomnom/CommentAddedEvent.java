@@ -1,6 +1,4 @@
 package com.nomnom;
 
-public record CommentAddedEvent(
-        Long recipeId
-) {
+public record CommentAddedEvent(Long recipeId, Long commentId, Long eventId) {
 }

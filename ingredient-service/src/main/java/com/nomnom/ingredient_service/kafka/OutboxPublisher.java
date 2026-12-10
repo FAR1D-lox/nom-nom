@@ -4,6 +4,7 @@ import com.nomnom.ingredient_service.entity.OutboxEvent;
 import com.nomnom.ingredient_service.repository.OutboxEventRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -12,22 +13,23 @@ import java.time.Instant;
 import java.util.List;
 
 @Component
-@RequiredArgsConstructor
 @Slf4j
+@RequiredArgsConstructor
 public class OutboxPublisher {
 
     private final OutboxEventRepository repository;
     private final KafkaTemplate<String, String> kafkaTemplate;
 
-    private static final String INGREDIENT_REMOVED_TOPIC = "ingredient-removed-topic";
+    @Value("${app.kafka.topics.ingredient-removed:ingredient-removed-topic}")
+    private String ingredientRemovedTopic;
 
-    @Scheduled(fixedDelay = 1000)
+    @Scheduled(fixedDelayString = "${app.outbox.poll-interval-ms:1000}")
     public void publishEvent() {
         List<OutboxEvent> events = repository.findTop100ByPublishedAtIsNullOrderByIdAsc();
         for (OutboxEvent event : events) {
             try {
                 String topic = switch (event.getEventType()) {
-                    case "INGREDIENT_REMOVED" -> INGREDIENT_REMOVED_TOPIC;
+                    case OutboxEvent.INGREDIENT_REMOVED -> ingredientRemovedTopic;
                     default -> throw new IllegalArgumentException(
                             "Unknown event type: " + event.getEventType()
                     );

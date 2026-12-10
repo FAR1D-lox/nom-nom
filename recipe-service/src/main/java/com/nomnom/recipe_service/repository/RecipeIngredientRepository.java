@@ -9,7 +9,6 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
-import java.util.Set;
 
 public interface RecipeIngredientRepository extends JpaRepository<RecipeIngredientEntity, RecipeIngredientId> {
 
@@ -31,7 +30,8 @@ public interface RecipeIngredientRepository extends JpaRepository<RecipeIngredie
         SELECT ri.id.recipeId
         FROM RecipeIngredientEntity ri
         WHERE ri.id.ingredientId = :ingredientId
+        ORDER BY ri.id.recipeId
 """)
-    Set<Long> findRecipeIdsByIngredientId(
+    List<Long> findRecipeIdsByIngredientId(
             @Param("ingredientId") Long ingredientId);
 }

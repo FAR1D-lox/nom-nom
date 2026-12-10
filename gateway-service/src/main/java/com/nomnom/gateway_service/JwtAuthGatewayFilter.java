@@ -1,5 +1,10 @@
 package com.nomnom.gateway_service;
 
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
+import org.springframework.http.HttpHeaders;
+import java.time.Duration;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
@@ -20,9 +25,13 @@ import java.util.List;
 public class JwtAuthGatewayFilter implements GlobalFilter, Ordered {
 
     private final GatewayJwtService jwtService;
+    private final WebClient authClient = WebClient.create();
+
+    @Value("${AUTH_SERVICE_URL:http://localhost:8080}")
+    private String authServiceUrl;
 
     private static final List<String> AUTH = List.of(
-            "/auth/register", "/auth/login"
+            "/auth/register", "/auth/login", "/auth/recovery/code", "/auth/recovery/confirm"
     );
 
     private static final List<String> PUBLIC = List.of(
@@ -61,9 +70,17 @@ public class JwtAuthGatewayFilter implements GlobalFilter, Ordered {
         }
 
         String userId = jwtService.extractUserId(token);
-        String role = jwtService.extractUserRole(token);
-        log.info("Successful navigate with token");
-        return chain.filter(withHeaders(exchange, userId, role));
+        return authClient.get().uri(authServiceUrl + "/auth/session/role")
+                .header(HttpHeaders.AUTHORIZATION, auth)
+                .retrieve().bodyToMono(String.class)
+                .timeout(Duration.ofSeconds(3))
+                .onErrorResume(WebClientResponseException.class, exception ->
+                        reject(exchange, exception.getStatusCode().is4xxClientError()
+                                ? HttpStatus.UNAUTHORIZED : HttpStatus.SERVICE_UNAVAILABLE).then(Mono.empty()))
+                .onErrorResume(exception -> reject(exchange, HttpStatus.SERVICE_UNAVAILABLE).then(Mono.empty()))
+                .flatMap(role -> "BANNED".equals(role) || "REMOVED".equals(role)
+                        ? reject(exchange, HttpStatus.FORBIDDEN)
+                        : chain.filter(withHeaders(exchange, userId, role)));
     }
 
     private ServerWebExchange withHeaders(
@@ -87,4 +104,8 @@ public class JwtAuthGatewayFilter implements GlobalFilter, Ordered {
         return -1;
     }
 
+    private Mono<Void> reject(ServerWebExchange exchange, HttpStatus status) {
+        exchange.getResponse().setStatusCode(status);
+        return exchange.getResponse().setComplete();
+    }
 }

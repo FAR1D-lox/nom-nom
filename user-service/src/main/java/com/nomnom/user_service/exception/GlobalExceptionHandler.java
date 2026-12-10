@@ -60,10 +60,29 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, Object>> handleAccessDenied(AccessDeniedException ex) {
         Map<String, Object> body = Map.of(
                 "timestamp", Instant.now(),
-                "status", HttpStatus.FORBIDDEN,
+                "status", HttpStatus.FORBIDDEN.value(),
                 "error", "Forbidden",
                 "message", ex.getMessage()
         );
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(body);
+    }
+
+    @ExceptionHandler(UserNotFoundException.class)
+    public ResponseEntity<Map<String, Object>> handleUserNotFound(UserNotFoundException ex) {
+        return buildResponse(HttpStatus.NOT_FOUND, "Not found", ex.getMessage());
+    }
+
+    @ExceptionHandler(SelfSubscriptionException.class)
+    public ResponseEntity<Map<String, Object>> handleSelfSubscription(SelfSubscriptionException ex) {
+        return buildResponse(HttpStatus.BAD_REQUEST, "Bad request", ex.getMessage());
+    }
+
+    private ResponseEntity<Map<String, Object>> buildResponse(HttpStatus status, String error, String message) {
+        return ResponseEntity.status(status).body(Map.of(
+                "timestamp", Instant.now(),
+                "status", status.value(),
+                "error", error,
+                "message", message
+        ));
     }
 }

@@ -1,5 +1,8 @@
 package com.nomnom.ingredient_service.entity;
 
+import jakarta.persistence.Index;
+import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.annotations.DynamicUpdate;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -9,7 +12,9 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 import java.time.Instant;
 
 @Entity
-@Table(name = "ingredients")
+@DynamicUpdate
+@SQLRestriction("will_removed_at IS NULL")
+@Table(name = "ingredients", indexes = @Index(name = "idx_ingredients_will_removed_at", columnList = "will_removed_at"))
 @Getter
 @Setter
 @Builder
@@ -39,4 +44,6 @@ public class IngredientEntity {
     @Column(name = "preview_url")
     private String previewUrl;
 
+    @Column(name = "will_removed_at", updatable = false)
+    private Instant willRemovedAt;
 }

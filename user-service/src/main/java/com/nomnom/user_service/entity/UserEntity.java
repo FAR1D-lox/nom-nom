@@ -1,5 +1,7 @@
 package com.nomnom.user_service.entity;
 
+import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.annotations.DynamicUpdate;
 import com.nomnom.UserRole;
 import com.nomnom.user_service.SubscribeVision;
 import jakarta.persistence.*;
@@ -10,7 +12,9 @@ import org.hibernate.annotations.UpdateTimestamp;
 import java.time.Instant;
 
 @Entity
-@Table(name = "users")
+@DynamicUpdate
+@SQLRestriction("will_removed_at IS NULL")
+@Table(name = "users", indexes = @Index(name = "idx_users_will_removed_at", columnList = "will_removed_at"))
 @Builder
 @Getter
 @Setter
@@ -50,4 +54,20 @@ public class UserEntity {
     @Enumerated(EnumType.STRING)
     @Column(name = "subscribe_vision", nullable = false)
     private SubscribeVision subscribeVision = SubscribeVision.VISIBLE;
+
+    @Column(name = "will_removed_at", updatable = false)
+    private Instant willRemovedAt;
+
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean banned;
+
+    @Column(name = "moderation_event_id")
+    private Long moderationEventId;
+
+    public UserRole getEffectiveRole() {
+        return banned ? UserRole.BANNED : role;
+    }
+
+    @Column(name = "deletion_id")
+    private Long deletionId;
 }

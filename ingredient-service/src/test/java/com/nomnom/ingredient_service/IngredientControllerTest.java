@@ -3,7 +3,6 @@ package com.nomnom.ingredient_service;
 import com.nomnom.ingredient_service.mapper.RequestAddIngredientDto;
 import com.nomnom.ingredient_service.mapper.RequestEditIngredientDto;
 import com.nomnom.ingredient_service.mapper.ResponseIngredientDto;
-import com.nomnom.security.GatewayAuthFilter;
 import com.nomnom.security.SecurityConfig;
 import com.nomnom.ingredient_service.service.IngredientService;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,7 +23,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest
-@Import({SecurityConfig.class, GatewayAuthFilter.class})
+@Import(SecurityConfig.class)
 public class IngredientControllerTest {
 
     @Autowired
@@ -111,16 +110,14 @@ public class IngredientControllerTest {
                 .andExpect(status().isForbidden());
     }
 
-//    @Test
-//    void deleteIngredient_ShouldReturnTrue_WhenAdmin() throws Exception {
-//        when(ingredientService.removeIngredient(1L)).thenReturn(true);
-//
-//        mockMvc.perform(delete("/ingredients/remove/1")
-//                        .header("X-User-Id", "1")
-//                        .header("X-User-Role", "ADMIN"))
-//                .andExpect(status().isOk());
-//        verify(ingredientService).removeIngredient(1L);
-//    }
+    @Test
+    void deleteIngredient_ShouldReturnOk_WhenAdmin() throws Exception {
+        mockMvc.perform(delete("/ingredients/remove/1")
+                        .header("X-User-Id", "1")
+                        .header("X-User-Role", "ADMIN"))
+                .andExpect(status().isOk());
+        verify(ingredientService).removeIngredient(1L);
+    }
 
     @Test
     void deleteIngredient_ShouldReturnException_WhenNotAdmin() throws Exception {

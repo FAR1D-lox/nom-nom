@@ -7,7 +7,7 @@ import org.mapstruct.Mapping;
 @Mapper(componentModel = "spring")
 public interface UserMapper {
 
-    @Mapping(source = "role", target = "role")
+    @Mapping(source = "effectiveRole", target = "role")
     ResponseUserProfileDto toUserProfileDto(UserEntity userEntity);
 
 }

@@ -3,7 +3,6 @@ package com.nomnom.user_service;
 import com.nomnom.UserRole;
 import com.nomnom.user_service.mapper.RequestEditUserProfileDto;
 import com.nomnom.user_service.mapper.ResponseUserProfileDto;
-import com.nomnom.security.GatewayAuthFilter;
 import com.nomnom.security.SecurityConfig;
 import com.nomnom.user_service.service.UserService;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,7 +24,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest
-@Import({SecurityConfig.class, GatewayAuthFilter.class})
+@Import(SecurityConfig.class)
 public class UserControllerTest {
 
     @Autowired

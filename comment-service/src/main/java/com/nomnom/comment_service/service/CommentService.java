@@ -1,6 +1,6 @@
 package com.nomnom.comment_service.service;
 
-import com.nomnom.ReactionOperation;
+import com.nomnom.ReactionChangedEvent;
 import com.nomnom.comment_service.mapper.RequestAddCommentDto;
 import com.nomnom.comment_service.mapper.RequestEditCommentDto;
 import com.nomnom.comment_service.mapper.ResponseCommentDto;
@@ -40,9 +40,13 @@ public interface CommentService {
             Long commentId
     ); //должен удалять всех потомков дополнительно
 
-    void updateCommentReactions(
-            Long recipeId,
-            Long commentId,
-            ReactionOperation reactionOperation
-    );
+    void updateCommentReactions(ReactionChangedEvent event);
+
+    void removeCommentsByRecipe(Long recipeId);
+
+    void removeCommentsByUser(Long userId);
+
+    void restoreCommentsByUser(Long userId);
+
+    void restoreCommentsByRecipe(Long recipeId);
 }

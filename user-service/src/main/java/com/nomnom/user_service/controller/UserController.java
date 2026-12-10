@@ -1,5 +1,6 @@
 package com.nomnom.user_service.controller;
 
+import org.springframework.http.HttpStatus;
 import com.nomnom.user_service.mapper.RequestEditUserProfileDto;
 import com.nomnom.user_service.mapper.ResponseUserProfileDto;
 import com.nomnom.user_service.service.UserService;
@@ -119,4 +120,10 @@ public class UserController {
         service.removeSubscription(myId, otherId);
     }
 
+    @PreAuthorize("isAuthenticated()")
+    @DeleteMapping("/profile/remove/me")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void removeMyProfile(@AuthenticationPrincipal UserDetails userDetails) {
+        service.removeProfile(Long.parseLong(userDetails.getUsername()));
+    }
 }

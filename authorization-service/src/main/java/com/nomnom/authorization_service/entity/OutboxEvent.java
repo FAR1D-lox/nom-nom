@@ -14,6 +14,13 @@ import java.time.Instant;
 @Setter
 public class OutboxEvent {
 
+    public static final String AGGREGATE_TYPE = "AUTH";
+    public static final String USER_MODERATION_CHANGED = "USER_MODERATION_CHANGED";
+    public static final String USER_RESTORED = "USER_RESTORED";
+    public static final String RECIPE_RESTORE_REQUESTED = "RECIPE_RESTORE_REQUESTED";
+    public static final String USER_REGISTERED = "USER_REGISTERED";
+
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

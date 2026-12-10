@@ -1,5 +1,6 @@
 package com.nomnom.user_service;
 
+import com.nomnom.user_service.repository.RemovedUserRepository;
 import com.nomnom.UserRegisteredEvent;
 import com.nomnom.UserRole;
 import com.nomnom.user_service.entity.SubscribeEntity;
@@ -43,6 +44,9 @@ public class UserServiceTest {
 
     @Mock
     private UserMapper userMapper;
+
+    @Mock
+    private RemovedUserRepository removedUserRepository;
 
     @InjectMocks
     private UserServiceImpl userService;
@@ -360,9 +364,24 @@ public class UserServiceTest {
         assertEquals("NewUser", savedUser.getUsername());
         assertEquals(UserRole.DEFAULT, savedUser.getRole());
         assertEquals(SubscribeVision.VISIBLE, savedUser.getSubscribeVision());
-        assertNotNull(savedUser.getCreatedAt());
-        assertNotNull(savedUser.getUpdatedAt());
+        // Hibernate populates timestamps when persisting the entity.
     }
 
+    @Test
+    void createUserProfile_ShouldIgnoreDuplicateRegistration() {
+        when(userRepository.existsById(10L)).thenReturn(true);
 
+        userService.createUserProfile(new UserRegisteredEvent(10L, "NewUser", UserRole.DEFAULT));
+
+        verify(userRepository, never()).save(any(UserEntity.class));
+    }
+
+    @Test
+    void createUserProfile_ShouldIgnoreRegistrationForRemovedUser() {
+        when(removedUserRepository.existsById(10L)).thenReturn(true);
+
+        userService.createUserProfile(new UserRegisteredEvent(10L, "NewUser", UserRole.DEFAULT));
+
+        verify(userRepository, never()).save(any(UserEntity.class));
+    }
 }

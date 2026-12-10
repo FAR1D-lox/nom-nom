@@ -12,6 +12,10 @@ import java.time.Instant;
 @Setter
 public class OutboxEvent {
 
+    public static final String AGGREGATE_TYPE = "INGREDIENT";
+    public static final String INGREDIENT_REMOVED = "INGREDIENT_REMOVED";
+
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
