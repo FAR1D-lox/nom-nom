@@ -5,6 +5,7 @@ import com.nomnom.recipe_service.entity.OutboxEvent;
 import com.nomnom.recipe_service.repository.OutboxEventRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -18,18 +19,26 @@ import java.util.List;
 @RequiredArgsConstructor
 public class OutboxPublisher {
 
-    private static final long OUTBOX_POLL_INTERVAL_MS = 1_000;
-
     private final OutboxEventRepository repository;
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final ObjectMapper objectMapper;
 
-    private static final String RECIPE_ADDED_TOPIC = "recipe-added-topic";
-    private static final String RECIPE_REMOVED_TOPIC = "recipe-removed-topic";
-    private static final String RECIPE_BANNED_TOPIC = "recipe-banned-topic";
-    private static final String RECIPE_UNBANNED_TOPIC = "recipe-unbanned-topic";
+    @Value("${app.kafka.topics.recipe-added:recipe-added-topic}")
+    private String recipeAddedTopic;
 
-    @Scheduled(fixedDelay = OUTBOX_POLL_INTERVAL_MS)
+    @Value("${app.kafka.topics.recipe-removed:recipe-removed-topic}")
+    private String recipeRemovedTopic;
+
+    @Value("${app.kafka.topics.recipe-banned:recipe-banned-topic}")
+    private String recipeBannedTopic;
+
+    @Value("${app.kafka.topics.recipe-unbanned:recipe-unbanned-topic}")
+    private String recipeUnbannedTopic;
+
+    @Value("${app.kafka.topics.recipe-restored}")
+    private String recipeRestoredTopic;
+
+    @Scheduled(fixedDelayString = "${app.outbox.poll-interval-ms:1000}")
     public void publishedEvent() {
 
         List<OutboxEvent> events = repository.findTop100ByPublishedAtIsNullOrderByIdAsc();
@@ -37,15 +46,16 @@ public class OutboxPublisher {
         for (OutboxEvent event : events) {
             try {
                 String topic = switch (event.getEventType()) {
-                    case OutboxEvent.RECIPE_ADDED -> RECIPE_ADDED_TOPIC;
-                    case OutboxEvent.RECIPE_REMOVED -> RECIPE_REMOVED_TOPIC;
-                    case OutboxEvent.RECIPE_BANNED -> RECIPE_BANNED_TOPIC;
-                    case OutboxEvent.RECIPE_UNBANNED -> RECIPE_UNBANNED_TOPIC;
+                    case OutboxEvent.RECIPE_ADDED -> recipeAddedTopic;
+                    case OutboxEvent.RECIPE_RESTORED -> recipeRestoredTopic;
+                    case OutboxEvent.RECIPE_REMOVED -> recipeRemovedTopic;
+                    case OutboxEvent.RECIPE_BANNED -> recipeBannedTopic;
+                    case OutboxEvent.RECIPE_UNBANNED -> recipeUnbannedTopic;
                     default -> throw new IllegalArgumentException(
                             "Unknown event type: " + event.getEventType());
                 };
 
-                RecipeEvent recipe = new RecipeEvent(event.getAggregateId());
+                RecipeEvent recipe = new RecipeEvent(event.getAggregateId(), event.getId());
                 String payload = objectMapper.writeValueAsString(recipe);
                 kafkaTemplate.send(topic, event.getAggregateId().toString(), payload).get();
 

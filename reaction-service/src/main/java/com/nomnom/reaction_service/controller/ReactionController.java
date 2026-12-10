@@ -1,5 +1,6 @@
 package com.nomnom.reaction_service.controller;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.nomnom.reaction_service.enums.ReactedType;
 import com.nomnom.reaction_service.mapper.RequestReactionDto;
 import com.nomnom.reaction_service.mapper.ResponseReactionsDto;
@@ -33,6 +34,7 @@ public class ReactionController {
         return reactionService.getReactions(reactedId, ReactedType.RECIPE);
     }
 
+    @PreAuthorize("isAuthenticated()")
     @GetMapping("/comments/{id}/user")
     public ResponseUserReactionDto showUserReactionComment(
             @AuthenticationPrincipal UserDetails userDetails,
@@ -42,6 +44,7 @@ public class ReactionController {
         return reactionService.getUserReaction(userId, reactedId, ReactedType.COMMENT);
     }
 
+    @PreAuthorize("isAuthenticated()")
     @GetMapping("/recipes/{id}/user")
     public ResponseUserReactionDto showUserReactionRecipe(
             @AuthenticationPrincipal UserDetails userDetails,
@@ -51,6 +54,7 @@ public class ReactionController {
         return reactionService.getUserReaction(userId, reactedId, ReactedType.RECIPE);
     }
 
+    @PreAuthorize("isAuthenticated() and !hasAnyRole('BANNED', 'REMOVED')")
     @PostMapping("/comments/{id}")
     public void addReactionComment(
             @PathVariable("id") Long reactedId,
@@ -61,6 +65,7 @@ public class ReactionController {
         reactionService.addReaction(userId, reactedId, ReactedType.COMMENT, requestDto);
     }
 
+    @PreAuthorize("isAuthenticated() and !hasAnyRole('BANNED', 'REMOVED')")
     @PostMapping("/recipes/{id}")
     public void addReactionRecipe(
             @PathVariable("id") Long reactedId,
@@ -71,6 +76,7 @@ public class ReactionController {
         reactionService.addReaction(userId, reactedId, ReactedType.RECIPE, requestDto);
     }
 
+    @PreAuthorize("isAuthenticated() and !hasAnyRole('BANNED', 'REMOVED')")
     @DeleteMapping("/comments/{id}")
     public void removeReactionComment(
             @PathVariable("id") Long reactedId,
@@ -80,6 +86,7 @@ public class ReactionController {
         reactionService.removeReaction(userId, reactedId, ReactedType.COMMENT);
     }
 
+    @PreAuthorize("isAuthenticated() and !hasAnyRole('BANNED', 'REMOVED')")
     @DeleteMapping("/recipes/{id}")
     public void removeReactionRecipe(
             @PathVariable("id") Long reactedId,

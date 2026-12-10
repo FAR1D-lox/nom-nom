@@ -1,4 +1,4 @@
 package com.nomnom;
 
-public record RecipeEvent(Long recipeId) {
+public record RecipeEvent(Long recipeId, Long eventId) {
 }

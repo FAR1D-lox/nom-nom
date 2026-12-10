@@ -57,4 +57,17 @@ public class UserEntity {
 
     @Column(name = "will_removed_at", updatable = false)
     private Instant willRemovedAt;
+
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean banned;
+
+    @Column(name = "moderation_event_id")
+    private Long moderationEventId;
+
+    public UserRole getEffectiveRole() {
+        return banned ? UserRole.BANNED : role;
+    }
+
+    @Column(name = "deletion_id")
+    private Long deletionId;
 }

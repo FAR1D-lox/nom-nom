@@ -21,8 +21,6 @@ import java.util.concurrent.ExecutionException;
 @RequiredArgsConstructor
 public class OutboxPublisher {
 
-    private static final long OUTBOX_POLL_INTERVAL_MS = 1_000;
-
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final OutboxEventRepository repository;
     private final ObjectMapper objectMapper;
@@ -33,7 +31,10 @@ public class OutboxPublisher {
     @Value("${app.kafka.topics.comment-removed}")
     private String commentRemovedTopic;
 
-    @Scheduled(fixedDelay = OUTBOX_POLL_INTERVAL_MS)
+    @Value("${app.kafka.topics.comment-restored}")
+    private String commentRestoredTopic;
+
+    @Scheduled(fixedDelayString = "${app.outbox.poll-interval-ms:1000}")
     public void publishedEvent() {
         List<OutboxEvent> events = repository.findTop100ByPublishedAtIsNullOrderByIdAsc();
 
@@ -59,9 +60,9 @@ public class OutboxPublisher {
         String payload;
 
         switch (event.getEventType()) {
-            case OutboxEvent.COMMENT_ADDED -> {
+            case OutboxEvent.COMMENT_ADDED, OutboxEvent.COMMENT_RESTORED -> {
                 CommentAddedEvent comment = objectMapper.readValue(event.getPayload(), CommentAddedEvent.class);
-                topic = commentAddedTopic;
+                topic = OutboxEvent.COMMENT_RESTORED.equals(event.getEventType()) ? commentRestoredTopic : commentAddedTopic;
                 payload = objectMapper.writeValueAsString(
                         new CommentAddedEvent(comment.recipeId(), comment.commentId(), event.getId()));
             }

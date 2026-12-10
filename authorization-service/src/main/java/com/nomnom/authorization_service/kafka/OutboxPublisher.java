@@ -1,9 +1,12 @@
 package com.nomnom.authorization_service.kafka;
 
+import com.nomnom.UserModerationEvent;
+import tools.jackson.databind.ObjectMapper;
 import com.nomnom.authorization_service.entity.OutboxEvent;
 import com.nomnom.authorization_service.repository.OutboxEventRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -12,24 +15,36 @@ import java.time.Instant;
 import java.util.List;
 
 @Component
-@RequiredArgsConstructor
 @Slf4j
+@RequiredArgsConstructor
 public class OutboxPublisher {
-
-    private static final long OUTBOX_POLL_INTERVAL_MS = 1_000;
 
     private final OutboxEventRepository repository;
     private final KafkaTemplate<String, String> kafkaTemplate;
+    private final ObjectMapper objectMapper;
 
-    private static final String USER_REGISTERED_TOPIC = "user-registered-topic";
+    @Value("${app.kafka.topics.user-registered:user-registered-topic}")
+    private String userRegisteredTopic;
 
-    @Scheduled(fixedDelay = OUTBOX_POLL_INTERVAL_MS)
+    @Value("${app.kafka.topics.user-restored}")
+    private String userRestoredTopic;
+
+    @Value("${app.kafka.topics.recipe-restore-requested}")
+    private String recipeRestoreRequestedTopic;
+
+    @Value("${app.kafka.topics.user-moderation-changed}")
+    private String userModerationChangedTopic;
+
+    @Scheduled(fixedDelayString = "${app.outbox.poll-interval-ms:1000}")
     public void publishEvent() {
         List<OutboxEvent> events = repository.findTop100ByPublishedAtIsNullOrderByIdAsc();
         for (OutboxEvent event : events) {
             try {
                 String topic = switch (event.getEventType()) {
-                    case OutboxEvent.USER_REGISTERED -> USER_REGISTERED_TOPIC;
+                    case OutboxEvent.USER_MODERATION_CHANGED -> userModerationChangedTopic;
+                    case OutboxEvent.USER_RESTORED -> userRestoredTopic;
+                    case OutboxEvent.RECIPE_RESTORE_REQUESTED -> recipeRestoreRequestedTopic;
+                    case OutboxEvent.USER_REGISTERED -> userRegisteredTopic;
                     default -> throw new IllegalArgumentException(
                             "Unknown event type: " + event.getEventType()
                     );
@@ -37,7 +52,7 @@ public class OutboxPublisher {
 
                 kafkaTemplate.send(topic,
                         event.getAggregateId().toString(),
-                        event.getPayload()
+                        getPayload(event)
                 ).get();
 
                 event.setPublishedAt(Instant.now());
@@ -52,5 +67,13 @@ public class OutboxPublisher {
                         e);
             }
         }
+    }
+
+    private String getPayload(OutboxEvent event) {
+        if (!OutboxEvent.USER_MODERATION_CHANGED.equals(event.getEventType())) {
+            return event.getPayload();
+        }
+        UserModerationEvent change = objectMapper.readValue(event.getPayload(), UserModerationEvent.class);
+        return objectMapper.writeValueAsString(new UserModerationEvent(change.userId(), change.banned(), event.getId()));
     }
 }

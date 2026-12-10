@@ -13,5 +13,5 @@ public interface AuthorizationService {
 
     AuthorizationEntity getUserById(Long userId);
 
-    void removeUser(Long userId);
+    void removeUser(Long userId, Long deletionId);
 }

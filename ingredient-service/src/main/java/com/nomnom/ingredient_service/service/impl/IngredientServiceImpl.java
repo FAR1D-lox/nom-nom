@@ -11,8 +11,8 @@ import com.nomnom.ingredient_service.mapper.ResponseIngredientDto;
 import com.nomnom.ingredient_service.repository.IngredientRepository;
 import com.nomnom.ingredient_service.repository.OutboxEventRepository;
 import com.nomnom.ingredient_service.service.IngredientService;
-import jakarta.persistence.EntityExistsException;
-import jakarta.persistence.EntityNotFoundException;
+import com.nomnom.ingredient_service.exception.IngredientAlreadyExistsException;
+import com.nomnom.ingredient_service.exception.IngredientNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,7 +32,7 @@ public class IngredientServiceImpl implements IngredientService {
     @Override
     public ResponseIngredientDto getIngredient(Long ingredientId) {
         IngredientEntity ingredient = ingredientRepository.findById(ingredientId)
-                .orElseThrow(() -> new EntityNotFoundException("Ingredient with id = " + ingredientId + " not found"));
+                .orElseThrow(() -> new IngredientNotFoundException("Ingredient with id = " + ingredientId + " not found"));
         return mapper.toResponseIngredientDto(ingredient);
     }
 
@@ -40,7 +40,7 @@ public class IngredientServiceImpl implements IngredientService {
     @Override
     public ResponseIngredientDto editIngredient(Long ingredientId, RequestEditIngredientDto editDto) {
         IngredientEntity ingredient = ingredientRepository.findById(ingredientId)
-                .orElseThrow(() -> new EntityNotFoundException("Ingredient with id = " + ingredientId + " not found"));
+                .orElseThrow(() -> new IngredientNotFoundException("Ingredient with id = " + ingredientId + " not found"));
 
         mapper.updateEntityFromDto(editDto, ingredient);
         return mapper.toResponseIngredientDto(ingredientRepository.saveAndFlush(ingredient));
@@ -50,7 +50,7 @@ public class IngredientServiceImpl implements IngredientService {
     @Override
     public ResponseIngredientDto addIngredient(RequestAddIngredientDto addDto) {
         if (ingredientRepository.existsByTitle(addDto.title()))
-            throw new EntityExistsException("Ingredient with title " + addDto.title() + " already exists");
+            throw new IngredientAlreadyExistsException("Ingredient with title " + addDto.title() + " already exists");
         IngredientEntity addedIngredient = IngredientEntity.builder()
                 .title(addDto.title())
                 .description(addDto.description())
@@ -65,7 +65,7 @@ public class IngredientServiceImpl implements IngredientService {
         Instant removalDeadline = Instant.now().plus(SoftDeleteSettings.RETENTION_PERIOD);
         int markedIngredients = ingredientRepository.markRemoved(ingredientId, removalDeadline);
         if (markedIngredients == 0)
-            throw new EntityNotFoundException("Ingredient with id = " + ingredientId + " not found");
+            throw new IngredientNotFoundException("Ingredient with id = " + ingredientId + " not found");
 
         IngredientRemovedEvent event = new IngredientRemovedEvent(ingredientId);
 

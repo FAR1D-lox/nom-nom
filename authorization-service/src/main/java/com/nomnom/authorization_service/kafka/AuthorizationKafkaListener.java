@@ -1,5 +1,6 @@
 package com.nomnom.authorization_service.kafka;
 
+import com.nomnom.authorization_service.service.LifecycleEventService;
 import com.nomnom.UserRemovedEvent;
 import com.nomnom.authorization_service.service.AuthorizationService;
 import lombok.RequiredArgsConstructor;
@@ -11,6 +12,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class AuthorizationKafkaListener {
 
+    private final LifecycleEventService lifecycle;
     private final AuthorizationService service;
     private final ObjectMapper objectMapper;
 
@@ -19,6 +21,7 @@ public class AuthorizationKafkaListener {
             groupId = "${spring.kafka.consumer.group-id}")
     public void handleUserRemoved(String payload) {
         UserRemovedEvent event = objectMapper.readValue(payload, UserRemovedEvent.class);
-        service.removeUser(event.userId());
+        lifecycle.apply(LifecycleEventService.USER, event.userId(), event.deletionId(), false,
+                () -> service.removeUser(event.userId(), event.deletionId()));
     }
 }

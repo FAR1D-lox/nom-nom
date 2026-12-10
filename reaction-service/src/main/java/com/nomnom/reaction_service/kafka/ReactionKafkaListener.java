@@ -1,5 +1,7 @@
 package com.nomnom.reaction_service.kafka;
 
+import com.nomnom.reaction_service.service.LifecycleEventService;
+import com.nomnom.UserRestoredEvent;
 import com.nomnom.CommentAddedEvent;
 import com.nomnom.CommentRemovedEvent;
 import com.nomnom.RecipeEvent;
@@ -14,6 +16,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class ReactionKafkaListener {
 
+    private final LifecycleEventService lifecycle;
     private final ReactionService reactionService;
     private final ObjectMapper objectMapper;
 
@@ -30,7 +33,8 @@ public class ReactionKafkaListener {
             groupId = "${spring.kafka.consumer.group-id}")
     public void handleRecipeRemoved(String payload) {
         RecipeEvent event = objectMapper.readValue(payload, RecipeEvent.class);
-        reactionService.removeRecipeTarget(event.recipeId());
+        lifecycle.apply(LifecycleEventService.RECIPE, event.recipeId(), event.eventId(), false,
+                () -> reactionService.removeRecipeTarget(event.recipeId()));
     }
 
     @KafkaListener(
@@ -38,7 +42,8 @@ public class ReactionKafkaListener {
             groupId = "${spring.kafka.consumer.group-id}")
     public void handleRecipeBanned(String payload) {
         RecipeEvent event = objectMapper.readValue(payload, RecipeEvent.class);
-        reactionService.setRecipeBanned(event.recipeId(), true);
+        lifecycle.apply(LifecycleEventService.RECIPE_MODERATION, event.recipeId(), event.eventId(), false,
+                () -> reactionService.setRecipeBanned(event.recipeId(), true));
     }
 
     @KafkaListener(
@@ -46,7 +51,8 @@ public class ReactionKafkaListener {
             groupId = "${spring.kafka.consumer.group-id}")
     public void handleRecipeUnbanned(String payload) {
         RecipeEvent event = objectMapper.readValue(payload, RecipeEvent.class);
-        reactionService.setRecipeBanned(event.recipeId(), false);
+        lifecycle.apply(LifecycleEventService.RECIPE_MODERATION, event.recipeId(), event.eventId(), false,
+                () -> reactionService.setRecipeBanned(event.recipeId(), false));
     }
 
     @KafkaListener(
@@ -54,7 +60,8 @@ public class ReactionKafkaListener {
             groupId = "${spring.kafka.consumer.group-id}")
     public void handleCommentAdded(String payload) {
         CommentAddedEvent event = objectMapper.readValue(payload, CommentAddedEvent.class);
-        reactionService.addCommentTarget(event.commentId(), event.recipeId());
+        lifecycle.apply(LifecycleEventService.COMMENT, event.commentId(), event.eventId(), false,
+                () -> reactionService.addCommentTarget(event.commentId(), event.recipeId()));
     }
 
     @KafkaListener(
@@ -62,7 +69,8 @@ public class ReactionKafkaListener {
             groupId = "${spring.kafka.consumer.group-id}")
     public void handleCommentRemoved(String payload) {
         CommentRemovedEvent event = objectMapper.readValue(payload, CommentRemovedEvent.class);
-        reactionService.removeCommentTargets(event.recipeId(), event.commentIds());
+        lifecycle.applyBatch(LifecycleEventService.COMMENT, event.commentIds(), event.eventId(),
+                commentIds -> reactionService.removeCommentTargets(event.recipeId(), commentIds));
     }
 
     @KafkaListener(
@@ -70,6 +78,28 @@ public class ReactionKafkaListener {
             groupId = "${spring.kafka.consumer.group-id}")
     public void handleUserRemoved(String payload) {
         UserRemovedEvent event = objectMapper.readValue(payload, UserRemovedEvent.class);
-        reactionService.removeReactionsByUser(event.userId());
+        lifecycle.apply(LifecycleEventService.USER, event.userId(), event.deletionId(), false,
+                () -> reactionService.removeReactionsByUser(event.userId()));
+    }
+
+    @KafkaListener(topics = "${app.kafka.topics.user-restored}", groupId = "${spring.kafka.consumer.group-id}")
+    public void handleUserRestored(String payload) {
+        UserRestoredEvent event = objectMapper.readValue(payload, UserRestoredEvent.class);
+        lifecycle.apply(LifecycleEventService.USER, event.userId(), event.deletionId(), true,
+                () -> reactionService.restoreReactionsByUser(event.userId()));
+    }
+
+    @KafkaListener(topics = "${app.kafka.topics.recipe-restored}", groupId = "${spring.kafka.consumer.group-id}")
+    public void handleRecipeRestored(String payload) {
+        RecipeEvent event = objectMapper.readValue(payload, RecipeEvent.class);
+        lifecycle.apply(LifecycleEventService.RECIPE, event.recipeId(), event.eventId(), true,
+                () -> reactionService.restoreRecipeTarget(event.recipeId()));
+    }
+
+    @KafkaListener(topics = "${app.kafka.topics.comment-restored}", groupId = "${spring.kafka.consumer.group-id}")
+    public void handleCommentRestored(String payload) {
+        CommentAddedEvent event = objectMapper.readValue(payload, CommentAddedEvent.class);
+        lifecycle.apply(LifecycleEventService.COMMENT, event.commentId(), event.eventId(), true,
+                () -> reactionService.restoreCommentTarget(event.recipeId(), event.commentId()));
     }
 }

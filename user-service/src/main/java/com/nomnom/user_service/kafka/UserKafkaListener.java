@@ -1,5 +1,7 @@
 package com.nomnom.user_service.kafka;
 
+import com.nomnom.UserModerationEvent;
+import com.nomnom.UserRestoredEvent;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.nomnom.UserRegisteredEvent;
 import com.nomnom.user_service.service.UserService;
@@ -27,5 +29,16 @@ public class UserKafkaListener {
 
         log.info("Received UserRegisteredEvent for userId = {}", event.id());
         service.createUserProfile(event);
+    }
+
+    @KafkaListener(topics = "${app.kafka.topics.user-restored}", groupId = "${spring.kafka.consumer.group-id}")
+    public void handleUserRestored(String payload) {
+        UserRestoredEvent event = objectMapper.readValue(payload, UserRestoredEvent.class);
+        service.restoreProfile(event.userId(), event.deletionId());
+    }
+
+    @KafkaListener(topics = "${app.kafka.topics.user-moderation-changed}", groupId = "${spring.kafka.consumer.group-id}")
+    public void handleUserModerationChanged(String payload) {
+        service.applyModeration(objectMapper.readValue(payload, UserModerationEvent.class));
     }
 }

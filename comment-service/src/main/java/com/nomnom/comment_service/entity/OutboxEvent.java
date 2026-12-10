@@ -14,6 +14,7 @@ import java.time.Instant;
 public class OutboxEvent {
 
     public static final String AGGREGATE_TYPE = "COMMENT";
+    public static final String COMMENT_RESTORED = "COMMENT_RESTORED";
     public static final String COMMENT_ADDED = "COMMENT_ADDED";
     public static final String COMMENT_REMOVED = "COMMENT_REMOVED";
 

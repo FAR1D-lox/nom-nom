@@ -18,18 +18,18 @@ public interface ReactionService {
             Long reactedId,
             ReactedType type);
 
-    Long addReaction(
+    void addReaction(
             Long myId,
             Long reactedId,
             ReactedType type,
             RequestReactionDto requestDto);
 
-    Long removeReaction(
+    void removeReaction(
             Long myId,
             Long reactedId,
             ReactedType type);
 
-    Long removeRecipeTarget(
+    void removeRecipeTarget(
             Long recipeId
     );
 
@@ -42,4 +42,10 @@ public interface ReactionService {
     void setRecipeBanned(Long recipeId, boolean banned);
 
     void addCommentTarget(Long commentId, Long recipeId);
+
+    void restoreRecipeTarget(Long recipeId);
+
+    void restoreCommentTarget(Long recipeId, Long commentId);
+
+    void restoreReactionsByUser(Long userId);
 }

@@ -1,4 +1,4 @@
 package com.nomnom;
 
-public record UserRemovedEvent(Long userId) {
+public record UserRemovedEvent(Long userId, Long deletionId) {
 }

@@ -58,4 +58,9 @@ public class CommentEntity {
     @Column(name = "will_removed_at", updatable = false)
     private Instant willRemovedAt;
 
+    @Column(name = "manually_removed", nullable = false, columnDefinition = "boolean default false")
+    private boolean manuallyRemoved;
+
+    @Column(name = "recoverable_removal", nullable = false, columnDefinition = "boolean default false")
+    private boolean recoverableRemoval;
 }

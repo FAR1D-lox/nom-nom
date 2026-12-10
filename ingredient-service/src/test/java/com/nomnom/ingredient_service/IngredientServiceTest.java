@@ -1,6 +1,9 @@
 package com.nomnom.ingredient_service;
 
+import com.nomnom.IngredientRemovedEvent;
 import com.nomnom.ingredient_service.entity.IngredientEntity;
+import com.nomnom.ingredient_service.entity.OutboxEvent;
+import com.nomnom.ingredient_service.repository.OutboxEventRepository;
 import com.nomnom.ingredient_service.mapper.IngredientMapper;
 import com.nomnom.ingredient_service.mapper.RequestAddIngredientDto;
 import com.nomnom.ingredient_service.mapper.RequestEditIngredientDto;
@@ -12,7 +15,11 @@ import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
+import org.mockito.Spy;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -30,6 +37,12 @@ public class IngredientServiceTest {
 
     @Mock
     private IngredientMapper mapper;
+
+    @Mock
+    private OutboxEventRepository outbox;
+
+    @Spy
+    private ObjectMapper objectMapper = JsonMapper.builder().build();
 
     @InjectMocks
     private IngredientServiceImpl service;
@@ -121,7 +134,7 @@ public class IngredientServiceTest {
 
         verify(repository).findById(99L);
         verify(mapper, never()).updateEntityFromDto(any(), any());
-        verify(repository, never()).save(any());
+        verify(repository, never()).saveAndFlush(any());
     }
 
 
@@ -130,7 +143,7 @@ public class IngredientServiceTest {
     @Test
     void addIngredient_ShouldReturnResponseDto_WhenIngredientDoesNotExist() {
         when(repository.existsByTitle(addDto.title())).thenReturn(false);
-        when(repository.save(any(IngredientEntity.class))).thenReturn(ingredient);
+        when(repository.saveAndFlush(any(IngredientEntity.class))).thenReturn(ingredient);
         when(mapper.toResponseIngredientDto(ingredient)).thenReturn(responseDto);
 
         ResponseIngredientDto result = service.addIngredient(addDto);
@@ -138,7 +151,7 @@ public class IngredientServiceTest {
         assertNotNull(result);
         assertEquals(responseDto, result);
         verify(repository).existsByTitle(addDto.title());
-        verify(repository).save(any(IngredientEntity.class));
+        verify(repository).saveAndFlush(any(IngredientEntity.class));
         verify(mapper).toResponseIngredientDto(ingredient);
     }
 
@@ -149,31 +162,30 @@ public class IngredientServiceTest {
         assertThrows(EntityExistsException.class, () -> service.addIngredient(addDto));
 
         verify(repository).existsByTitle(addDto.title());
-        verify(repository, never()).save(any());
+        verify(repository, never()).saveAndFlush(any());
         verifyNoInteractions(mapper);
     }
 
+    @Test
+    void removeIngredient_ShouldMarkIngredientAndQueueRemovalEvent() {
+        when(repository.markRemoved(eq(1L), any(Instant.class))).thenReturn(1);
 
+        service.removeIngredient(1L);
 
+        ArgumentCaptor<OutboxEvent> event = ArgumentCaptor.forClass(OutboxEvent.class);
+        verify(outbox).save(event.capture());
+        assertEquals(1L, event.getValue().getAggregateId());
+        assertEquals(OutboxEvent.INGREDIENT_REMOVED, event.getValue().getEventType());
+        assertEquals(new IngredientRemovedEvent(1L),
+                objectMapper.readValue(event.getValue().getPayload(), IngredientRemovedEvent.class));
+    }
 
-//    @Test
-//    void removeIngredient_ShouldReturnTrue_WhenIngredientDeleted() {
-//        when(repository.deleteByIdAndReturnCount(1L)).thenReturn(1L);
-//
-//        boolean result = service.removeIngredient(1L);
-//
-//        assertTrue(result);
-//        verify(repository).deleteByIdAndReturnCount(1L);
-//    }
+    @Test
+    void removeIngredient_ShouldRejectMissingIngredientWithoutPublishing() {
+        when(repository.markRemoved(eq(99L), any(Instant.class))).thenReturn(0);
 
-//    @Test
-//    void removeIngredient_ShouldReturnFalse_WhenIngredientNotFound() {
-//        when(repository.deleteByIdAndReturnCount(99L)).thenReturn(0L);
-//
-//        boolean result = service.removeIngredient(99L);
-//
-//        assertFalse(result);
-//        verify(repository).deleteByIdAndReturnCount(99L);
-//    }
+        assertThrows(EntityNotFoundException.class, () -> service.removeIngredient(99L));
 
+        verifyNoInteractions(outbox);
+    }
 }

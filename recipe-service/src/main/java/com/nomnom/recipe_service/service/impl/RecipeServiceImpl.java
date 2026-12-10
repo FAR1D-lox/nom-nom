@@ -1,5 +1,7 @@
 package com.nomnom.recipe_service.service.impl;
 
+import com.nomnom.ReactionType;
+import com.nomnom.ReactionChangedEvent;
 import com.nomnom.SoftDeleteSettings;
 import com.nomnom.ingredient.grpc.IngredientInfo;
 import com.nomnom.ingredient.grpc.IngredientResponseAllExist;
@@ -207,6 +209,7 @@ public class RecipeServiceImpl implements RecipeService {
                 .orElseThrow(() -> new RecipeNotFoundException("Recipe with id = " + recipeId + " not found"));
         if (!recipe.getCreatorId().equals(userId))
             throw new AccessDeniedException("You are not have permission to remove someone else's recipe");
+        recipeRepository.markManuallyRemoved(recipeId);
         markRecipesRemoved(List.of(recipeId), Instant.now().plus(SoftDeleteSettings.RETENTION_PERIOD));
     }
 
@@ -243,6 +246,7 @@ public class RecipeServiceImpl implements RecipeService {
     @Transactional
     public void removeRecipesWithIngredient(Long ingredientId) {
         recipeRepository.lockIngredient(ingredientId);
+        recipeRepository.rememberRemovedIngredient(ingredientId);
         List<Long> recipeIds = recipeIngredientRepository.findRecipeIdsByIngredientId(ingredientId);
         recipeIds.forEach(id -> recipeRepository.lockRecipe(id));
         markRecipesRemoved(recipeIngredientRepository.findRecipeIdsByIngredientId(ingredientId),
@@ -304,6 +308,56 @@ public class RecipeServiceImpl implements RecipeService {
         recipeRepository.lockUser(userId);
         if (removedUserRepository.existsById(userId)) {
             throw new AccessDeniedException("User with id = " + userId + " has been removed");
+        }
+    }
+
+    @Override
+    @Transactional
+    public void updateRecipeReactions(ReactionChangedEvent event) {
+        if (event.eventId() == null) {
+            throw new IllegalArgumentException("Reaction event ID is required");
+        }
+        if (recipeRepository.recordReactionEvent(event.eventId()) == 0) {
+            return;
+        }
+
+        ReactionType previousReaction = event.previousReaction();
+        ReactionType currentReaction = event.reaction();
+        int likesChange = countChange(ReactionType.LIKE, previousReaction, currentReaction);
+        int dislikesChange = countChange(ReactionType.DISLIKE, previousReaction, currentReaction);
+        if (likesChange != 0 || dislikesChange != 0) {
+            recipeRepository.updateReactionCounts(event.targetId(), likesChange, dislikesChange);
+        }
+    }
+
+    private int countChange(ReactionType type, ReactionType previousReaction, ReactionType currentReaction) {
+        return (currentReaction == type ? 1 : 0) - (previousReaction == type ? 1 : 0);
+    }
+
+    @Override
+    @Transactional
+    public void restoreRecipesByUser(Long userId) {
+        recipeRepository.lockUser(userId);
+        removedUserRepository.deleteById(userId);
+        List<Long> recipeIds = recipeRepository.findRemovedIdsByCreator(userId);
+        recipeIds.forEach(recipeRepository::lockRecipe);
+        restoreEligibleRecipes(recipeIds);
+    }
+
+    @Override
+    @Transactional
+    public void restoreRecipe(Long recipeId, Long ownerId, Instant requestedAt) {
+        recipeRepository.lockRecipe(recipeId);
+        Instant eligibleDeadline = requestedAt.plus(SoftDeleteSettings.RETENTION_PERIOD);
+        if (recipeRepository.releaseManualRemoval(recipeId, ownerId, eligibleDeadline) != 0) {
+            restoreEligibleRecipes(List.of(recipeId));
+        }
+    }
+
+    private void restoreEligibleRecipes(List<Long> recipeIds) {
+        if (!recipeIds.isEmpty()) {
+            recipeRepository.restoreEligible(recipeIds)
+                    .forEach(id -> addOutboxEvent(id, OutboxEvent.RECIPE_RESTORED));
         }
     }
 }

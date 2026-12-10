@@ -1,5 +1,8 @@
 package com.nomnom.user_service.service.impl;
 
+import java.util.stream.Stream;
+import com.nomnom.UserRole;
+import com.nomnom.UserModerationEvent;
 import com.nomnom.SoftDeleteSettings;
 import com.nomnom.UserRegisteredEvent;
 import com.nomnom.user_service.SubscribeVision;
@@ -18,7 +21,8 @@ import com.nomnom.user_service.repository.RemovedUserRepository;
 import com.nomnom.user_service.repository.SubscribeRepository;
 import com.nomnom.user_service.repository.UserRepository;
 import com.nomnom.user_service.service.UserService;
-import jakarta.persistence.EntityNotFoundException;
+import com.nomnom.user_service.exception.UserNotFoundException;
+import com.nomnom.user_service.exception.SelfSubscriptionException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Pageable;
@@ -43,7 +47,7 @@ public class UserServiceImpl implements UserService {
     @Override
     public ResponseUserProfileDto getProfile(Long userId) {
         UserEntity user = userRepository.findById(userId)
-                .orElseThrow(() -> new EntityNotFoundException("User with id = " + userId + " not found"));
+                .orElseThrow(() -> new UserNotFoundException("User with id = " + userId + " not found"));
         return userMapper.toUserProfileDto(user);
     }
 
@@ -55,16 +59,20 @@ public class UserServiceImpl implements UserService {
             boolean haveAllPermission) {
         userRepository.lockUser(userId);
         UserEntity user = userRepository.findById(userId)
-            .orElseThrow(() -> new EntityNotFoundException("User with id = " + userId + " not found"));
+            .orElseThrow(() -> new UserNotFoundException("User with id = " + userId + " not found"));
 
         if (!user.getUsername().equals(edit.username()) && userRepository.existsByUsername(edit.username())) {
             throw new UsernameTakenException("Username " + edit.username() + " has already taken by someone");
         }
 
-        if (!haveAllPermission && !user.getRole().equals(edit.role())) {
+        if (!haveAllPermission && !user.getEffectiveRole().equals(edit.role())) {
             throw new AccessDeniedException("You cannot change your role");
         }
 
+        if (haveAllPermission && (edit.role() == UserRole.BANNED || edit.role() == UserRole.REMOVED)
+                && edit.role() != user.getEffectiveRole()) {
+            throw new AccessDeniedException("Use account moderation to change this status");
+        }
         if (haveAllPermission && !user.getSubscribeVision().equals(edit.subscribeVision())) {
             throw new AccessDeniedException("You cannot infringe upon a user's freedom");
         }
@@ -73,7 +81,9 @@ public class UserServiceImpl implements UserService {
                 .builder()
                 .id(user.getId())
                 .username(edit.username())
-                .role(edit.role())
+                .role(user.getRole())
+                .banned(user.isBanned())
+                .moderationEventId(user.getModerationEventId())
                 .subscribersCount(user.getSubscribersCount())
                 .subscribeVision(edit.subscribeVision())
                 .subscriptionsCount(user.getSubscriptionsCount())
@@ -94,7 +104,7 @@ public class UserServiceImpl implements UserService {
             Integer pageNumber
     ) {
         if (!userRepository.existsById(userId)) {
-            throw new EntityNotFoundException("User with id = " + userId + " not found");
+            throw new UserNotFoundException("User with id = " + userId + " not found");
         }
 
         pageSize = pageSize != null ? pageSize : 50;
@@ -114,7 +124,7 @@ public class UserServiceImpl implements UserService {
             Integer pageNumber
     ) {
         UserEntity user = userRepository.findById(checkedId)
-                .orElseThrow(() -> new EntityNotFoundException("User with id = " + checkedId + " not found"));
+                .orElseThrow(() -> new UserNotFoundException("User with id = " + checkedId + " not found"));
 
         if (!checkingId.equals(checkedId) && SubscribeVision.INVISIBLE.equals(user.getSubscribeVision()))
             throw new PrivateProfileException(
@@ -134,10 +144,10 @@ public class UserServiceImpl implements UserService {
         userRepository.lockUser(Math.min(myId, otherId));
         userRepository.lockUser(Math.max(myId, otherId));
         if (!userRepository.existsById(myId)) {
-            throw new EntityNotFoundException("User with id = " + myId + " not found");
+            throw new UserNotFoundException("User with id = " + myId + " not found");
         }
         if (!userRepository.existsById(otherId)) {
-            throw new EntityNotFoundException("User with id = " + otherId + " not found");
+            throw new UserNotFoundException("User with id = " + otherId + " not found");
         }
 
         if (subscribeRepository.existsBySubscriberIdAndSubscriptionId(myId, otherId)) {
@@ -145,7 +155,7 @@ public class UserServiceImpl implements UserService {
         }
 
         if (myId.equals(otherId))
-            throw new IllegalArgumentException("User cannot subscribe to themselves");
+            throw new SelfSubscriptionException("User cannot subscribe to themselves");
 
         userRepository.incrementSubscribersCount(otherId);
         userRepository.incrementSubscriptionsCount(myId);
@@ -164,10 +174,10 @@ public class UserServiceImpl implements UserService {
         userRepository.lockUser(Math.min(myId, otherId));
         userRepository.lockUser(Math.max(myId, otherId));
         if (!userRepository.existsById(myId)) {
-            throw new EntityNotFoundException("User with id = " + myId + " not found");
+            throw new UserNotFoundException("User with id = " + myId + " not found");
         }
         if (!userRepository.existsById(otherId)) {
-            throw new EntityNotFoundException("User with id = " + otherId + " not found");
+            throw new UserNotFoundException("User with id = " + otherId + " not found");
         }
         if (!subscribeRepository.existsBySubscriberIdAndSubscriptionId(myId, otherId))
             throw new SubscriptionNotFoundException("Subscription from " + myId + " to " + otherId + " not found");
@@ -202,7 +212,7 @@ public class UserServiceImpl implements UserService {
             if (removedUserRepository.existsById(userId)) {
                 return;
             }
-            throw new EntityNotFoundException("User with id = " + userId + " not found");
+            throw new UserNotFoundException("User with id = " + userId + " not found");
         }
 
         removedUserRepository.markRemoved(userId);
@@ -213,5 +223,24 @@ public class UserServiceImpl implements UserService {
         event.setAggregateType(OutboxEvent.AGGREGATE_TYPE);
         event.setEventType(OutboxEvent.USER_REMOVED);
         outboxEventRepository.save(event);
+        userRepository.recordDeletionId(userId, event.getId());
+    }
+
+    @Override
+    @Transactional
+    public void restoreProfile(Long userId, Long deletionId) {
+        Stream.concat(Stream.of(userId), subscribeRepository.findLinkedUserIds(userId).stream())
+                .distinct().sorted().forEach(userRepository::lockUser);
+        if (userRepository.restoreUser(userId, deletionId) != 0) {
+            removedUserRepository.deleteById(userId);
+            subscribeRepository.restoreEligibleSubscriptions(userId);
+        }
+    }
+
+    @Override
+    @Transactional
+    public void applyModeration(UserModerationEvent event) {
+        userRepository.lockUser(event.userId());
+        userRepository.applyModeration(event.userId(), event.banned(), event.eventId());
     }
 }

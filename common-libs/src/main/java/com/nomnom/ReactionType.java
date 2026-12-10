@@ -1,4 +1,4 @@
-package com.nomnom.reaction_service.enums;
+package com.nomnom;
 
 public enum ReactionType {
     LIKE,

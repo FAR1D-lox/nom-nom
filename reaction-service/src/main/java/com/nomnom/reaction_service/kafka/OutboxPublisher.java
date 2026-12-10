@@ -1,36 +1,43 @@
 package com.nomnom.reaction_service.kafka;
 
 import com.nomnom.ReactionChangedEvent;
+import org.springframework.beans.factory.annotation.Autowired;
+import tools.jackson.databind.ObjectMapper;
 import com.nomnom.reaction_service.entity.OutboxEvent;
 import com.nomnom.reaction_service.repository.OutboxEventRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 @Component
-@RequiredArgsConstructor
 @Slf4j
+@RequiredArgsConstructor
 public class OutboxPublisher {
-
-    private static final long OUTBOX_POLL_INTERVAL_MS = 1_000;
 
     private final OutboxEventRepository repository;
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final ObjectMapper objectMapper;
 
-    private static final String RECIPE_REACTION_ADDED_TOPIC = "recipe-reaction-added-topic";
-    private static final String RECIPE_REACTION_REMOVED_TOPIC = "recipe-reaction-removed-topic";
-    private static final String COMMENT_REACTION_ADDED_TOPIC = "comment-reaction-added-topic";
-    private static final String COMMENT_REACTION_REMOVED_TOPIC = "comment-reaction-removed-topic";
+    @Value("${app.kafka.topics.recipe-reaction-added}")
+    private String recipeReactionAddedTopic;
 
-    @Scheduled(fixedDelay = OUTBOX_POLL_INTERVAL_MS)
+    @Value("${app.kafka.topics.recipe-reaction-removed}")
+    private String recipeReactionRemovedTopic;
+
+    @Value("${app.kafka.topics.comment-reaction-added}")
+    private String commentReactionAddedTopic;
+
+    @Value("${app.kafka.topics.comment-reaction-removed}")
+    private String commentReactionRemovedTopic;
+
+    @Scheduled(fixedDelayString = "${app.outbox.poll-interval-ms:1000}")
     public void publishedEvent() {
 
         List<OutboxEvent> events = repository.findTop100ByPublishedAtIsNullOrderByIdAsc();
@@ -42,8 +49,9 @@ public class OutboxPublisher {
                 event -> {
                     try {
                         String topic = resolveTopic(event.getEventType());
-                        ReactionChangedEvent reaction = new ReactionChangedEvent(event.getAggregateId(), event.getPayload());
-                        String payload = objectMapper.writeValueAsString(reaction);
+                        ReactionChangedEvent change = objectMapper.readValue(event.getPayload(), ReactionChangedEvent.class);
+                        String payload = objectMapper.writeValueAsString(new ReactionChangedEvent(
+                                change.targetId(), change.userId(), change.previousReaction(), change.reaction(), event.getId()));
 
                         return kafkaTemplate.send(
                                 topic,
@@ -83,10 +91,10 @@ public class OutboxPublisher {
 
     private String resolveTopic(String eventType) {
         return switch (eventType) {
-            case OutboxEvent.RECIPE_REACTION_REMOVED -> RECIPE_REACTION_REMOVED_TOPIC;
-            case OutboxEvent.RECIPE_REACTION_ADDED -> RECIPE_REACTION_ADDED_TOPIC;
-            case OutboxEvent.COMMENT_REACTION_REMOVED -> COMMENT_REACTION_REMOVED_TOPIC;
-            case OutboxEvent.COMMENT_REACTION_ADDED -> COMMENT_REACTION_ADDED_TOPIC;
+            case OutboxEvent.RECIPE_REACTION_REMOVED -> recipeReactionRemovedTopic;
+            case OutboxEvent.RECIPE_REACTION_ADDED -> recipeReactionAddedTopic;
+            case OutboxEvent.COMMENT_REACTION_REMOVED -> commentReactionRemovedTopic;
+            case OutboxEvent.COMMENT_REACTION_ADDED -> commentReactionAddedTopic;
             default -> throw new IllegalArgumentException("Unknown event type: " + eventType);
         };
     }

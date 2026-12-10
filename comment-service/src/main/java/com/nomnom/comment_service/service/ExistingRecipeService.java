@@ -9,4 +9,6 @@ public interface ExistingRecipeService {
     void banRecipe(Long recipeId);
 
     void unbanRecipe(Long recipeId);
+
+    void restoreRecipe(Long recipeId);
 }

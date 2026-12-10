@@ -45,4 +45,10 @@ public class AuthorizationEntity {
 
     @Column(name = "will_removed_at", updatable = false)
     private Instant willRemovedAt;
+
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean banned;
+
+    @Column(name = "deletion_id")
+    private Long deletionId;
 }

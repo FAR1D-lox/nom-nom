@@ -74,4 +74,36 @@ public interface SubscribeRepository extends JpaRepository<SubscribeEntity, Long
             WHERE u.id = counts.id AND u.will_removed_at IS NULL
             """)
     void markRemovedByUser(@Param("id") Long userId, @Param("deadline") Instant deadline);
+
+    @Modifying
+    @NativeQuery("""
+            WITH restored AS (
+                UPDATE subscribes s SET will_removed_at = NULL
+                WHERE (s.subscriber_id = :id OR s.subscription_id = :id)
+                  AND s.will_removed_at > CURRENT_TIMESTAMP
+                  AND EXISTS (SELECT 1 FROM users u WHERE u.id = s.subscriber_id AND u.will_removed_at IS NULL)
+                  AND EXISTS (SELECT 1 FROM users u WHERE u.id = s.subscription_id AND u.will_removed_at IS NULL)
+                RETURNING subscriber_id, subscription_id
+            ), changes AS (
+                SELECT subscription_id AS id, true AS subscriber FROM restored
+                UNION ALL
+                SELECT subscriber_id, false FROM restored
+            ), totals AS (
+                SELECT id, COUNT(*) FILTER (WHERE subscriber) AS subscribers,
+                    COUNT(*) FILTER (WHERE NOT subscriber) AS subscriptions
+                FROM changes GROUP BY id
+            )
+            UPDATE users u
+            SET subscribers_count = u.subscribers_count + totals.subscribers,
+                subscriptions_count = u.subscriptions_count + totals.subscriptions
+            FROM totals WHERE totals.id = u.id
+            """)
+    void restoreEligibleSubscriptions(@Param("id") Long userId);
+
+    @NativeQuery("""
+            SELECT subscription_id FROM subscribes WHERE subscriber_id = :id
+            UNION
+            SELECT subscriber_id FROM subscribes WHERE subscription_id = :id
+            """)
+    List<Long> findLinkedUserIds(@Param("id") Long userId);
 }

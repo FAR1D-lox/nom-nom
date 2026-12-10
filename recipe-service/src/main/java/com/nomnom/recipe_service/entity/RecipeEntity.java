@@ -95,4 +95,9 @@ public class RecipeEntity {
     @Column(name = "will_removed_at", updatable = false)
     private Instant willRemovedAt;
 
+    @Column(name = "status_before_removal")
+    private RecipeStatus statusBeforeRemoval;
+
+    @Column(name = "manually_removed", nullable = false, columnDefinition = "boolean default false")
+    private boolean manuallyRemoved;
 }

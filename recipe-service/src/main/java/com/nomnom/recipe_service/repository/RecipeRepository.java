@@ -22,14 +22,14 @@ public interface RecipeRepository extends JpaRepository<RecipeEntity, Long> {
     @NativeQuery("""
         UPDATE recipes r
         SET comments_count = comments_count + 1
-        WHERE r.id = :recipeId AND r.will_removed_at IS NULL""")
+        WHERE r.id = :recipeId""")
     void addToCommentsCount(@Param("recipeId") Long recipeId);
 
     @Modifying
     @NativeQuery("""
         UPDATE recipes r
         SET comments_count = comments_count - :count
-        WHERE r.id = :recipeId AND r.will_removed_at IS NULL
+        WHERE r.id = :recipeId
         """)
     void removeFromCommentsCount(
             @Param("recipeId") Long recipeId,
@@ -53,7 +53,7 @@ public interface RecipeRepository extends JpaRepository<RecipeEntity, Long> {
 
     @NativeQuery("""
             WITH marked AS (
-                UPDATE recipes SET will_removed_at = :deadline, status = :removedStatus
+                UPDATE recipes SET will_removed_at = :deadline, status_before_removal = status, status = :removedStatus
                 WHERE id IN (:ids) AND will_removed_at IS NULL
                 RETURNING id
             ) SELECT id FROM marked
@@ -74,4 +74,59 @@ public interface RecipeRepository extends JpaRepository<RecipeEntity, Long> {
             INSERT INTO processed_comment_events (id) VALUES (:id) ON CONFLICT DO NOTHING
             """)
     int recordCommentEvent(@Param("id") Long eventId);
+
+    @Modifying
+    @NativeQuery("""
+            INSERT INTO processed_reaction_events (id) VALUES (:eventId)
+            ON CONFLICT (id) DO NOTHING
+            """)
+    int recordReactionEvent(@Param("eventId") Long eventId);
+
+    @Modifying
+    @NativeQuery("""
+            UPDATE recipes
+            SET likes_count = likes_count + :likesChange,
+                dislikes_count = dislikes_count + :dislikesChange
+            WHERE id = :targetId
+            """)
+    void updateReactionCounts(
+            @Param("targetId") Long targetId,
+            @Param("likesChange") int likesChange,
+            @Param("dislikesChange") int dislikesChange);
+
+    @Modifying
+    @NativeQuery("UPDATE recipes SET manually_removed = true WHERE id = :id")
+    void markManuallyRemoved(@Param("id") Long recipeId);
+
+    @Modifying
+    @NativeQuery("INSERT INTO removed_ingredients (id) VALUES (:id) ON CONFLICT DO NOTHING")
+    void rememberRemovedIngredient(@Param("id") Long ingredientId);
+
+    @NativeQuery("SELECT id FROM recipes WHERE creator_id = :ownerId AND will_removed_at IS NOT NULL ORDER BY id")
+    List<Long> findRemovedIdsByCreator(@Param("ownerId") Long ownerId);
+
+    @Modifying
+    @NativeQuery("""
+            UPDATE recipes SET manually_removed = false
+            WHERE id = :recipeId AND creator_id = :ownerId
+              AND will_removed_at > CURRENT_TIMESTAMP AND will_removed_at <= :eligibleDeadline
+            """)
+    int releaseManualRemoval(@Param("recipeId") Long recipeId, @Param("ownerId") Long ownerId,
+                             @Param("eligibleDeadline") Instant eligibleDeadline);
+
+    @NativeQuery("""
+            WITH restored AS (
+                UPDATE recipes r
+                SET will_removed_at = NULL, status = r.status_before_removal, status_before_removal = NULL
+                WHERE r.id IN (:ids) AND r.will_removed_at > CURRENT_TIMESTAMP
+                  AND r.status_before_removal IS NOT NULL AND NOT r.manually_removed
+                  AND NOT EXISTS (SELECT 1 FROM removed_users u WHERE u.id = r.creator_id)
+                  AND NOT EXISTS (
+                     SELECT 1 FROM recipes_ingredients ri JOIN removed_ingredients i ON i.id = ri.ingredient_id
+                     WHERE ri.recipe_id = r.id
+                  )
+                RETURNING id
+            ) SELECT id FROM restored
+            """)
+    List<Long> restoreEligible(@Param("ids") List<Long> recipeIds);
 }

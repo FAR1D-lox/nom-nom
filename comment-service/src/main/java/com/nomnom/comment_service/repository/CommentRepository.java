@@ -87,7 +87,7 @@ public interface CommentRepository extends JpaRepository<CommentEntity, Long> {
 
     @NativeQuery("""
             WITH marked AS (
-                UPDATE comments SET will_removed_at = :deadline
+                UPDATE comments SET will_removed_at = :deadline, recoverable_removal = true
                 WHERE recipe_id = :recipeId AND will_removed_at IS NULL
                 RETURNING id
             ) SELECT id FROM marked
@@ -103,7 +103,7 @@ public interface CommentRepository extends JpaRepository<CommentEntity, Long> {
                 SELECT c.id FROM comments c JOIN tree t ON c.parent_id = t.id
                 WHERE c.recipe_id = :recipeId AND c.will_removed_at IS NULL
             ), removed AS (
-                UPDATE comments SET will_removed_at = :deadline
+                UPDATE comments SET will_removed_at = :deadline, recoverable_removal = true
                 WHERE id IN (SELECT id FROM tree) AND will_removed_at IS NULL
                 RETURNING id, parent_id
             ), ancestors AS (
@@ -126,4 +126,71 @@ public interface CommentRepository extends JpaRepository<CommentEntity, Long> {
             """)
     List<Long> markTreesRemoved(@Param("recipeId") Long recipeId, @Param("targetId") Long targetId,
                                 @Param("byAuthor") boolean byAuthor, @Param("deadline") Instant deadline);
+
+    @Modifying
+    @NativeQuery("""
+            INSERT INTO processed_reaction_events (id) VALUES (:eventId)
+            ON CONFLICT (id) DO NOTHING
+            """)
+    int recordReactionEvent(@Param("eventId") Long eventId);
+
+    @Modifying
+    @NativeQuery("""
+            UPDATE comments
+            SET likes_count = likes_count + :likesChange,
+                dislikes_count = dislikes_count + :dislikesChange
+            WHERE id = :targetId
+            """)
+    void updateReactionCounts(
+            @Param("targetId") Long targetId,
+            @Param("likesChange") int likesChange,
+            @Param("dislikesChange") int dislikesChange);
+
+    @Modifying
+    @NativeQuery("""
+            WITH RECURSIVE branch AS (
+                SELECT id FROM comments WHERE id = :id
+                UNION
+                SELECT c.id FROM comments c JOIN branch b ON c.parent_id = b.id
+            )
+            UPDATE comments SET manually_removed = true WHERE id IN (SELECT id FROM branch)
+            """)
+    void markManuallyRemoved(@Param("id") Long commentId);
+
+    @NativeQuery("SELECT DISTINCT recipe_id FROM comments WHERE author_id = :id ORDER BY recipe_id")
+    List<Long> findAllRecipeIdsByAuthor(@Param("id") Long userId);
+
+    @NativeQuery("""
+            WITH RECURSIVE eligible AS (
+                SELECT c.id FROM comments c
+                WHERE c.recipe_id = :id AND c.parent_id IS NULL AND NOT c.manually_removed
+                  AND (c.will_removed_at IS NULL OR (c.recoverable_removal AND c.will_removed_at > CURRENT_TIMESTAMP))
+                  AND NOT EXISTS (SELECT 1 FROM removed_users u WHERE u.id = c.author_id)
+                UNION
+                SELECT c.id FROM comments c JOIN eligible p ON c.parent_id = p.id
+                WHERE c.recipe_id = :id AND NOT c.manually_removed
+                  AND (c.will_removed_at IS NULL OR (c.recoverable_removal AND c.will_removed_at > CURRENT_TIMESTAMP))
+                  AND NOT EXISTS (SELECT 1 FROM removed_users u WHERE u.id = c.author_id)
+            ), restored AS (
+                UPDATE comments SET will_removed_at = NULL, recoverable_removal = false
+                WHERE id IN (SELECT id FROM eligible) AND will_removed_at > CURRENT_TIMESTAMP
+                RETURNING id
+            ) SELECT id FROM restored
+            """)
+    List<Long> restoreEligible(@Param("id") Long recipeId);
+
+    @Modifying
+    @NativeQuery("""
+            WITH RECURSIVE ancestors AS (
+                SELECT id, parent_id AS ancestor_id FROM comments
+                WHERE recipe_id = :id AND will_removed_at IS NULL AND parent_id IS NOT NULL
+                UNION
+                SELECT a.id, c.parent_id FROM ancestors a JOIN comments c ON c.id = a.ancestor_id
+                WHERE c.recipe_id = :id AND c.will_removed_at IS NULL AND c.parent_id IS NOT NULL
+            )
+            UPDATE comments c
+            SET comments_count = (SELECT COUNT(*) FROM ancestors a WHERE a.ancestor_id = c.id)
+            WHERE c.recipe_id = :id AND c.will_removed_at IS NULL
+            """)
+    void recountDescendants(@Param("id") Long recipeId);
 }

@@ -15,11 +15,9 @@ import java.time.Instant;
 import java.util.List;
 
 @Component
-@RequiredArgsConstructor
 @Slf4j
+@RequiredArgsConstructor
 public class OutboxPublisher {
-
-    private static final long OUTBOX_POLL_INTERVAL_MS = 1_000;
 
     private final OutboxEventRepository repository;
     private final KafkaTemplate<String, String> kafkaTemplate;
@@ -28,12 +26,12 @@ public class OutboxPublisher {
     @Value("${app.kafka.topics.user-removed}")
     private String userRemovedTopic;
 
-    @Scheduled(fixedDelay = OUTBOX_POLL_INTERVAL_MS)
+    @Scheduled(fixedDelayString = "${app.outbox.poll-interval-ms:1000}")
     public void publishEvents() {
         List<OutboxEvent> events = repository.findTop100ByPublishedAtIsNullOrderByIdAsc();
         for (OutboxEvent event : events) {
             try {
-                UserRemovedEvent userRemoved = new UserRemovedEvent(event.getAggregateId());
+                UserRemovedEvent userRemoved = new UserRemovedEvent(event.getAggregateId(), event.getId());
                 String payload = objectMapper.writeValueAsString(userRemoved);
                 kafkaTemplate.send(
                         userRemovedTopic,

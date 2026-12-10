@@ -25,7 +25,14 @@ public interface ExistingRecipeRepository extends JpaRepository<ExistingRecipe, 
     @Modifying
     @NativeQuery("""
             INSERT INTO existing_recipes (recipe_id, banned, removed) VALUES (:id, :banned, false)
-            ON CONFLICT (recipe_id) DO UPDATE SET banned = EXCLUDED.banned WHERE NOT existing_recipes.removed
+            ON CONFLICT (recipe_id) DO UPDATE SET banned = EXCLUDED.banned
             """)
     void setBanned(@Param("id") Long recipeId, @Param("banned") boolean banned);
+
+    @Modifying
+    @NativeQuery("""
+            INSERT INTO existing_recipes (recipe_id, banned, removed) VALUES (:id, false, false)
+            ON CONFLICT (recipe_id) DO UPDATE SET removed = false
+            """)
+    void restore(@Param("id") Long id);
 }

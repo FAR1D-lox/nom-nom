@@ -42,4 +42,12 @@ public class ExistingRecipeServiceImpl implements ExistingRecipeService {
     public void unbanRecipe(Long recipeId) {
         existingRecipeRepository.setBanned(recipeId, false);
     }
+
+    @Override
+    @Transactional
+    public void restoreRecipe(Long recipeId) {
+        commentRepository.lockRecipe(recipeId);
+        existingRecipeRepository.restore(recipeId);
+        commentService.restoreCommentsByRecipe(recipeId);
+    }
 }

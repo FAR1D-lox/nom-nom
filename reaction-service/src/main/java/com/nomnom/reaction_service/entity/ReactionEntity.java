@@ -2,8 +2,7 @@ package com.nomnom.reaction_service.entity;
 
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.annotations.DynamicUpdate;
-import com.nomnom.reaction_service.enums.ReactedType;
-import com.nomnom.reaction_service.enums.ReactionType;
+import com.nomnom.ReactionType;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -36,4 +35,7 @@ public class ReactionEntity {
 
     @Column(name = "will_removed_at", updatable = false)
     private Instant willRemovedAt;
+
+    @Column(name = "recoverable_removal", nullable = false, columnDefinition = "boolean default false")
+    private boolean recoverableRemoval;
 }

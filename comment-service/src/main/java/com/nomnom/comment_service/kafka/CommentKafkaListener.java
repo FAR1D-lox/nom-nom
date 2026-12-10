@@ -1,5 +1,8 @@
 package com.nomnom.comment_service.kafka;
 
+import com.nomnom.comment_service.service.LifecycleEventService;
+import com.nomnom.UserRestoredEvent;
+import com.nomnom.ReactionChangedEvent;
 import com.nomnom.RecipeEvent;
 import com.nomnom.UserRemovedEvent;
 import com.nomnom.comment_service.service.CommentService;
@@ -15,6 +18,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class CommentKafkaListener {
 
+    private final LifecycleEventService lifecycle;
     private final ExistingRecipeService existingRecipeService;
     private final CommentService commentService;
     private final ObjectMapper objectMapper;
@@ -34,7 +38,8 @@ public class CommentKafkaListener {
     public void handleRecipeRemoved(String payload) {
         RecipeEvent event = objectMapper.readValue(payload, RecipeEvent.class);
         log.info("Received id removed recipe = {}", event.recipeId());
-        existingRecipeService.removeRecipeAndAllComments(event.recipeId());
+        lifecycle.apply(LifecycleEventService.RECIPE, event.recipeId(), event.eventId(), false,
+                () -> existingRecipeService.removeRecipeAndAllComments(event.recipeId()));
     }
 
     @KafkaListener(
@@ -43,7 +48,8 @@ public class CommentKafkaListener {
     public void handleRecipeBanned(String payload) {
         RecipeEvent event = objectMapper.readValue(payload, RecipeEvent.class);
         log.info("Received id banned recipe = {}", event.recipeId());
-        existingRecipeService.banRecipe(event.recipeId());
+        lifecycle.apply(LifecycleEventService.RECIPE_MODERATION, event.recipeId(), event.eventId(), false,
+                () -> existingRecipeService.banRecipe(event.recipeId()));
     }
 
     @KafkaListener(
@@ -52,7 +58,8 @@ public class CommentKafkaListener {
     public void handleRecipeUnbanned(String payload) {
         RecipeEvent event = objectMapper.readValue(payload, RecipeEvent.class);
         log.info("Received id unbanned recipe = {}", event.recipeId());
-        existingRecipeService.unbanRecipe(event.recipeId());
+        lifecycle.apply(LifecycleEventService.RECIPE_MODERATION, event.recipeId(), event.eventId(), false,
+                () -> existingRecipeService.unbanRecipe(event.recipeId()));
     }
 
     @KafkaListener(
@@ -60,6 +67,32 @@ public class CommentKafkaListener {
             groupId = "${spring.kafka.consumer.group-id}")
     public void handleUserRemoved(String payload) {
         UserRemovedEvent event = objectMapper.readValue(payload, UserRemovedEvent.class);
-        commentService.removeCommentsByUser(event.userId());
+        lifecycle.apply(LifecycleEventService.USER, event.userId(), event.deletionId(), false,
+                () -> commentService.removeCommentsByUser(event.userId()));
+    }
+
+    @KafkaListener(
+            topics = {
+                    "${app.kafka.topics.comment-reaction-added}",
+                    "${app.kafka.topics.comment-reaction-removed}"
+            },
+            groupId = "${spring.kafka.consumer.group-id}")
+    public void handleReactionChanged(String payload) {
+        ReactionChangedEvent event = objectMapper.readValue(payload, ReactionChangedEvent.class);
+        commentService.updateCommentReactions(event);
+    }
+
+    @KafkaListener(topics = "${app.kafka.topics.user-restored}", groupId = "${spring.kafka.consumer.group-id}")
+    public void handleUserRestored(String payload) {
+        UserRestoredEvent event = objectMapper.readValue(payload, UserRestoredEvent.class);
+        lifecycle.apply(LifecycleEventService.USER, event.userId(), event.deletionId(), true,
+                () -> commentService.restoreCommentsByUser(event.userId()));
+    }
+
+    @KafkaListener(topics = "${app.kafka.topics.recipe-restored}", groupId = "${spring.kafka.consumer.group-id}")
+    public void handleRecipeRestored(String payload) {
+        RecipeEvent event = objectMapper.readValue(payload, RecipeEvent.class);
+        lifecycle.apply(LifecycleEventService.RECIPE, event.recipeId(), event.eventId(), true,
+                () -> existingRecipeService.restoreRecipe(event.recipeId()));
     }
 }

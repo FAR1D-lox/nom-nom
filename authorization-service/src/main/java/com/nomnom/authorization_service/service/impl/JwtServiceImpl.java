@@ -1,5 +1,7 @@
 package com.nomnom.authorization_service.service.impl;
 
+import io.jsonwebtoken.JwtException;
+import org.springframework.security.authentication.BadCredentialsException;
 import com.nomnom.authorization_service.service.JwtService;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -32,5 +34,18 @@ public class JwtServiceImpl implements JwtService {
                 .expiration(new Date(System.currentTimeMillis() + expiration))
                 .signWith(getSigningKey())
                 .compact();
+    }
+
+    public Long requireUserId(String authorization) {
+        if (authorization == null || !authorization.startsWith("Bearer ")) {
+            throw new BadCredentialsException("Bearer token is required");
+        }
+        try {
+            String subject = Jwts.parser().verifyWith(getSigningKey()).build()
+                    .parseSignedClaims(authorization.substring("Bearer ".length())).getPayload().getSubject();
+            return Long.valueOf(subject);
+        } catch (JwtException | IllegalArgumentException exception) {
+            throw new BadCredentialsException("Invalid bearer token", exception);
+        }
     }
 }

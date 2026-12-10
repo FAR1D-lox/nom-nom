@@ -30,6 +30,9 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/auth/register",
                                 "/auth/login",
+                                "/auth/session/role",
+                                "/auth/recovery/**",
+                                "/auth/moderation/**",
                                 "/swagger-ui/**",
                                 "/v3/api-docs/**")
                         .permitAll()

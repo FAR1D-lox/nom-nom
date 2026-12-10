@@ -50,4 +50,19 @@ public interface UserRepository extends JpaRepository<UserEntity, Long> {
             SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('user:' || CAST(:userId AS text), 0))
             """)
     Integer lockUser(@Param("userId") Long userId);
+
+    @Modifying
+    @NativeQuery("UPDATE users SET will_removed_at = NULL, subscribers_count = 0, subscriptions_count = 0 WHERE id = :id AND deletion_id = :deletionId AND will_removed_at > CURRENT_TIMESTAMP")
+    int restoreUser(@Param("id") Long userId, @Param("deletionId") Long deletionId);
+
+    @Modifying
+    @NativeQuery("""
+            UPDATE users SET banned = :banned, moderation_event_id = :eventId
+            WHERE id = :id AND (moderation_event_id IS NULL OR moderation_event_id < :eventId)
+            """)
+    void applyModeration(@Param("id") Long userId, @Param("banned") boolean banned, @Param("eventId") Long eventId);
+
+    @Modifying
+    @NativeQuery("UPDATE users SET deletion_id = :deletionId WHERE id = :id")
+    void recordDeletionId(@Param("id") Long userId, @Param("deletionId") Long deletionId);
 }
