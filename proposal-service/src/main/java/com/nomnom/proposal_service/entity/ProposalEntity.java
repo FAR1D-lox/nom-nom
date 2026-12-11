@@ -31,6 +31,7 @@ public class ProposalEntity {
     @Column(nullable = false)
     private String description;
 
+    @Enumerated(value = EnumType.STRING)
     @Column(nullable = false)
     private ProposalStatus status;
 

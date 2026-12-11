@@ -46,7 +46,7 @@ public class AuthorizationServiceImpl implements AuthorizationService {
                 .builder()
                 .username(request.username())
                 .mail(request.mail())
-                .role(UserRole.DEFAULT)
+                .role(request.role())
                 .passwordHash(encoder.encode(request.password())).build();
         AuthorizationEntity savedUser = authorizationRepository.save(user);
 
