@@ -50,11 +50,12 @@ public class ProposalController {
             @AuthenticationPrincipal UserDetails userDetails
     ) {
         log.info("Called 'addProposal'");
-        return service.addProposal(Long.parseLong(userDetails.getUsername()), addDto);
+        Long userId = Long.parseLong(userDetails.getUsername());
+        return service.addProposal(userId, addDto);
     }
 
     @PatchMapping("/{proposalId}")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MODERATOR')")
     public void editProposalStatus(
             @PathVariable("proposalId") Long proposalId,
             @RequestBody ProposalStatus status
