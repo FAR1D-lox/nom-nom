@@ -27,6 +27,8 @@ dependencies {
 
     implementation("org.springframework.cloud:spring-cloud-starter-gateway-server-webflux")
     implementation("io.jsonwebtoken:jjwt:0.12.6")
+
+
 }
 
 dependencyManagement {
