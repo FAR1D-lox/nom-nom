@@ -21,9 +21,6 @@ dependencies {
     implementation("io.grpc:grpc-protobuf:1.65.1")
 
     compileOnly("javax.annotation:javax.annotation-api:1.3.2")
-
-    compileOnly("jakarta.annotation:jakarta.annotation-api:2.1.1")
-
 }
 
 protobuf {

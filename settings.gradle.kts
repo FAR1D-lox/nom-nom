@@ -16,6 +16,6 @@ include(
     "user-service",
     "view-history-service",
     "gateway-service",
-    "ingredient-api"
+    "ingredient-api",
+    "recipe-api"
 )
-include("ingredient-api")

@@ -38,7 +38,7 @@ public class OutboxPublisher {
     @Value("${app.kafka.topics.recipe-restored}")
     private String recipeRestoredTopic;
 
-    @Scheduled(fixedDelayString = "${app.outbox.poll-interval-ms:1000}")
+    @Scheduled(fixedDelay = 1000)
     public void publishedEvent() {
 
         List<OutboxEvent> events = repository.findTop100ByPublishedAtIsNullOrderByIdAsc();
@@ -55,7 +55,7 @@ public class OutboxPublisher {
                             "Unknown event type: " + event.getEventType());
                 };
 
-                RecipeEvent recipe = new RecipeEvent(event.getAggregateId(), event.getId());
+                RecipeEvent recipe = new RecipeEvent(event.getAggregateId(), event.getId(), event.getCreatedAt());
                 String payload = objectMapper.writeValueAsString(recipe);
                 kafkaTemplate.send(topic, event.getAggregateId().toString(), payload).get();
 

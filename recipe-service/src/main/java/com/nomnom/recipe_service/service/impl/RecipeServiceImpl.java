@@ -4,7 +4,6 @@ import com.nomnom.ReactionType;
 import com.nomnom.ReactionChangedEvent;
 import com.nomnom.SoftDeleteSettings;
 import com.nomnom.ingredient.grpc.IngredientInfo;
-import com.nomnom.ingredient.grpc.IngredientResponseAllExist;
 import com.nomnom.ingredient.grpc.IngredientsAllResponseTitle;
 import com.nomnom.recipe_service.entity.OutboxEvent;
 import com.nomnom.recipe_service.entity.RecipeEntity;
@@ -131,13 +130,7 @@ public class RecipeServiceImpl implements RecipeService {
         RecipeEntity updatedRecipe = recipeRepository.saveAndFlush(recipe);
 
         if (editDto.ingredients() != null && !editDto.ingredients().isEmpty()) {
-
-            List<Long> ingredientsIds = editDto.ingredients().stream()
-                            .map(RecipeIngredientDto::ingredientId).toList();
-            IngredientResponseAllExist response =
-                    grpcToIngredientService.getIsIngredientsAllExist(ingredientsIds);
-            if (!response.getExists())
-                throw new EntityEmptyException("Some ingredients from the list do not exist");
+            validateIngredients(editDto.ingredients());
 
             recipeIngredientRepository.deleteAllByRecipeId(recipeId);
 
@@ -177,14 +170,7 @@ public class RecipeServiceImpl implements RecipeService {
                 .build();
         RecipeEntity addedRecipe = recipeRepository.save(recipe);
 
-        List<Long> ingredientsIds = addDto.ingredients().stream().map(
-                RecipeIngredientDto::ingredientId).toList();
-
-        IngredientResponseAllExist response =
-                grpcToIngredientService.getIsIngredientsAllExist(ingredientsIds);
-
-        if (!response.getExists())
-            throw new EntityEmptyException("Some ingredients from the list do not exist");
+        validateIngredients(addDto.ingredients());
 
         List<RecipeIngredientEntity> ingredients = addDto.ingredients().stream().map(
                 dto -> RecipeIngredientEntity.builder()
@@ -266,6 +252,17 @@ public class RecipeServiceImpl implements RecipeService {
     private void lockIngredients(List<RecipeIngredientDto> ingredients) {
         ingredients.stream().map(RecipeIngredientDto::ingredientId).distinct().sorted()
                 .forEach(id -> recipeRepository.lockIngredient(id));
+    }
+
+    private void validateIngredients(List<RecipeIngredientDto> ingredients) {
+        List<Long> ids = ingredients.stream().map(RecipeIngredientDto::ingredientId).distinct().toList();
+        if (ids.size() != ingredients.size()) {
+            throw new EntityEmptyException("Ingredient IDs must be unique");
+        }
+
+        if (!grpcToIngredientService.getIsIngredientsAllExist(ids).getExists()) {
+            throw new EntityEmptyException("Some ingredients from the list do not exist");
+        }
     }
 
     private void markRecipesRemoved(List<Long> recipeIds, Instant deadline) {

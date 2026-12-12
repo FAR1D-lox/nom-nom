@@ -21,6 +21,7 @@ ARG MODULE_NAME
 
 COPY common-libs ./common-libs
 COPY ingredient-api ./ingredient-api
+COPY recipe-api ./recipe-api
 COPY ${MODULE_NAME} ./${MODULE_NAME}
 RUN ./gradlew :${MODULE_NAME}:bootJar -x test --no-daemon
 

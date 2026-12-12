@@ -15,6 +15,8 @@ import java.util.Optional;
 public interface RecipeRepository extends JpaRepository<RecipeEntity, Long> {
     Optional<RecipeEntity> findByIdAndStatusNot(Long recipeId, RecipeStatus status);
 
+    Optional<RecipeEntity> findByIdAndStatus(Long recipeId, RecipeStatus status);
+
     @Query("SELECT r.id FROM RecipeEntity r WHERE r.creatorId = :userId ORDER BY r.id")
     List<Long> findIdsByCreatorId(@Param("userId") Long userId);
 

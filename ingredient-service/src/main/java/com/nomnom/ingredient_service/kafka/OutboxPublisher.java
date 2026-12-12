@@ -23,7 +23,7 @@ public class OutboxPublisher {
     @Value("${app.kafka.topics.ingredient-removed:ingredient-removed-topic}")
     private String ingredientRemovedTopic;
 
-    @Scheduled(fixedDelayString = "${app.outbox.poll-interval-ms:1000}")
+    @Scheduled(fixedDelay = 1000)
     public void publishEvent() {
         List<OutboxEvent> events = repository.findTop100ByPublishedAtIsNullOrderByIdAsc();
         for (OutboxEvent event : events) {
