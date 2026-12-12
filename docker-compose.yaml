@@ -303,9 +303,11 @@ services:
 #      dockerfile: Dockerfile
 #      args:
 #        - MODULE_NAME=favorite-service
+#        - BUILD_STAGE=builder-grpc
 #    restart: unless-stopped
 #    environment:
 #      - DATABASE_URL=jdbc:postgresql://favorite-db:5432/favorite_db
+#      - RECIPE_GRPC_ADDRESS=static://recipe-service:9091
 #    depends_on:
 #      favorite-db:
 #        condition: service_healthy

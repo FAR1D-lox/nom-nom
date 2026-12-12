@@ -35,7 +35,7 @@ public class OutboxPublisher {
     @Value("${app.kafka.topics.user-moderation-changed}")
     private String userModerationChangedTopic;
 
-    @Scheduled(fixedDelayString = "${app.outbox.poll-interval-ms:1000}")
+    @Scheduled(fixedDelay = 1000)
     public void publishEvent() {
         List<OutboxEvent> events = repository.findTop100ByPublishedAtIsNullOrderByIdAsc();
         for (OutboxEvent event : events) {

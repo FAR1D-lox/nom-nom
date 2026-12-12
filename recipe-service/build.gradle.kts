@@ -20,6 +20,7 @@ repositories {
 dependencies {
     implementation(project(":common-libs"))
     implementation(project(":ingredient-api"))
+    implementation(project(":recipe-api"))
 
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
@@ -47,6 +48,7 @@ dependencies {
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:2.6.0")
 
     implementation("net.devh:grpc-client-spring-boot-starter:3.1.0.RELEASE")
+    implementation("net.devh:grpc-server-spring-boot-starter:3.1.0.RELEASE")
 
     implementation("org.springframework.boot:spring-boot-starter-kafka")
 }

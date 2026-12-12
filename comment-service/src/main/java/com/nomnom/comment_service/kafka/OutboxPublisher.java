@@ -34,7 +34,7 @@ public class OutboxPublisher {
     @Value("${app.kafka.topics.comment-restored}")
     private String commentRestoredTopic;
 
-    @Scheduled(fixedDelayString = "${app.outbox.poll-interval-ms:1000}")
+    @Scheduled(fixedDelay = 1000)
     public void publishedEvent() {
         List<OutboxEvent> events = repository.findTop100ByPublishedAtIsNullOrderByIdAsc();
 

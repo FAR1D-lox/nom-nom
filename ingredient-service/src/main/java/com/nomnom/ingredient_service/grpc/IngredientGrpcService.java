@@ -6,7 +6,6 @@ import io.grpc.stub.StreamObserver;
 import lombok.RequiredArgsConstructor;
 import net.devh.boot.grpc.server.service.GrpcService;
 
-import java.util.ArrayList;
 import java.util.List;
 
 @GrpcService
@@ -34,9 +33,8 @@ public class IngredientGrpcService extends IngredientServiceGrpc.IngredientServi
 
     @Override
     public void getIsIngredientsAllExist(IngredientRequestCheckAllExist request, StreamObserver<IngredientResponseAllExist> responseObserver) {
-        List<Long> ids = request.getIdsList();
-        Long countIngredients = repository.countByIdIn(ids);
-        boolean isAllExist = countIngredients == ids.size();
+        List<Long> ids = request.getIdsList().stream().distinct().toList();
+        boolean isAllExist = ids.isEmpty() || repository.countByIdIn(ids) == ids.size();
 
         IngredientResponseAllExist response = IngredientResponseAllExist.newBuilder()
                 .setExists(isAllExist)

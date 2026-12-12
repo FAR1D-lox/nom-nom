@@ -26,12 +26,13 @@ public class OutboxPublisher {
     @Value("${app.kafka.topics.user-removed}")
     private String userRemovedTopic;
 
-    @Scheduled(fixedDelayString = "${app.outbox.poll-interval-ms:1000}")
+    @Scheduled(fixedDelay = 1000)
     public void publishEvents() {
         List<OutboxEvent> events = repository.findTop100ByPublishedAtIsNullOrderByIdAsc();
         for (OutboxEvent event : events) {
             try {
-                UserRemovedEvent userRemoved = new UserRemovedEvent(event.getAggregateId(), event.getId());
+                UserRemovedEvent userRemoved = new UserRemovedEvent(
+                        event.getAggregateId(), event.getId(), event.getCreatedAt());
                 String payload = objectMapper.writeValueAsString(userRemoved);
                 kafkaTemplate.send(
                         userRemovedTopic,
