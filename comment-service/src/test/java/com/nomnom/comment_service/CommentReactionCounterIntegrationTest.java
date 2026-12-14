@@ -10,6 +10,7 @@ import com.nomnom.ReactionType;
 import com.nomnom.comment_service.entity.CommentEntity;
 import com.nomnom.comment_service.kafka.CommentKafkaListener;
 import com.nomnom.comment_service.mapper.CommentMapperImpl;
+import com.nomnom.comment_service.mapper.RequestAddCommentDto;
 import com.nomnom.comment_service.repository.CommentRepository;
 import com.nomnom.comment_service.service.impl.CommentServiceImpl;
 import com.nomnom.comment_service.service.impl.ExistingRecipeServiceImpl;
@@ -34,6 +35,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -106,6 +108,38 @@ class CommentReactionCounterIntegrationTest {
         apply(targetId, USER_ID, 3L, ReactionType.LIKE, ReactionType.DISLIKE);
         apply(targetId, USER_ID, 4L, ReactionType.DISLIKE, null);
         assertCounters(targetId, 1L, 0L);
+    }
+
+    @Test
+    void enqueuesTheTenthLikeOnlyOnceAfterTheCountDropsAndRecovers() {
+        Long targetId = createTarget();
+        entityManager.createNativeQuery("UPDATE comments SET likes_count = 9 WHERE id = :id")
+                .setParameter("id", targetId).executeUpdate();
+        entityManager.clear();
+
+        apply(targetId, USER_ID, 1L, null, ReactionType.LIKE);
+        apply(targetId, USER_ID, 2L, ReactionType.LIKE, null);
+        apply(targetId, USER_ID, 3L, null, ReactionType.LIKE);
+
+        assertCounters(targetId, 10L, 0L);
+        assertEquals(1L, ((Number) entityManager.createNativeQuery("""
+                SELECT count(*) FROM outbox_events WHERE event_type = 'COMMENT_LIKED'
+                AND milestone_key = :key
+                """).setParameter("key", targetId + ":10").getSingleResult()).longValue());
+    }
+
+    @Test
+    void enqueuesAReplyOnlyForTheParentAuthor() {
+        recipes.addRecipe(RECIPE_ID);
+        Long parentId = createTarget();
+        Long replyId = comments.addComment(OTHER_USER_ID, RECIPE_ID,
+                new RequestAddCommentDto(parentId, "Reply")).id();
+        comments.addComment(USER_ID, RECIPE_ID, new RequestAddCommentDto(parentId, "Self reply"));
+
+        assertEquals(List.of(replyId), entityManager.createNativeQuery("""
+                SELECT aggregate_id FROM outbox_events WHERE event_type = 'COMMENT_ANSWERED'
+                AND CAST(payload AS json)->>'userId' = :recipient
+                """, Long.class).setParameter("recipient", Long.toString(USER_ID)).getResultList());
     }
 
     @Test

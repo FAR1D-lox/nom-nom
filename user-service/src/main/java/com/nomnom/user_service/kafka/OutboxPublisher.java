@@ -1,6 +1,7 @@
 package com.nomnom.user_service.kafka;
 
 import com.nomnom.UserRemovedEvent;
+import com.nomnom.NotificationEvent;
 import com.nomnom.user_service.entity.OutboxEvent;
 import com.nomnom.user_service.repository.OutboxEventRepository;
 import lombok.RequiredArgsConstructor;
@@ -26,16 +27,22 @@ public class OutboxPublisher {
     @Value("${app.kafka.topics.user-removed}")
     private String userRemovedTopic;
 
+    @Value("${app.kafka.topics.user-subscribed:user-subscribed-topic}")
+    private String userSubscribedTopic;
+
     @Scheduled(fixedDelay = 1000)
     public void publishEvents() {
         List<OutboxEvent> events = repository.findTop100ByPublishedAtIsNullOrderByIdAsc();
         for (OutboxEvent event : events) {
             try {
-                UserRemovedEvent userRemoved = new UserRemovedEvent(
-                        event.getAggregateId(), event.getId(), event.getCreatedAt());
-                String payload = objectMapper.writeValueAsString(userRemoved);
+                boolean subscribed = OutboxEvent.USER_SUBSCRIBED.equals(event.getEventType());
+                String payload = subscribed
+                        ? objectMapper.writeValueAsString(
+                                objectMapper.readValue(event.getPayload(), NotificationEvent.class).withEventId(event.getId()))
+                        : objectMapper.writeValueAsString(
+                                new UserRemovedEvent(event.getAggregateId(), event.getId(), event.getCreatedAt()));
                 kafkaTemplate.send(
-                        userRemovedTopic,
+                        subscribed ? userSubscribedTopic : userRemovedTopic,
                         event.getAggregateId().toString(),
                         payload).get();
 
@@ -46,7 +53,7 @@ public class OutboxPublisher {
                 Thread.currentThread().interrupt();
                 return;
             } catch (Exception exception) {
-                log.error("Failed to publish user removal event with id = {}", event.getId(), exception);
+                log.error("Failed to publish user outbox event with id = {}", event.getId(), exception);
             }
         }
     }

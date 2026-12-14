@@ -1,6 +1,7 @@
 package com.nomnom.recipe_service.kafka;
 
 import com.nomnom.RecipeEvent;
+import com.nomnom.NotificationEvent;
 import com.nomnom.recipe_service.entity.OutboxEvent;
 import com.nomnom.recipe_service.repository.OutboxEventRepository;
 import lombok.RequiredArgsConstructor;
@@ -38,6 +39,9 @@ public class OutboxPublisher {
     @Value("${app.kafka.topics.recipe-restored}")
     private String recipeRestoredTopic;
 
+    @Value("${app.kafka.topics.recipe-liked:recipe-liked-topic}")
+    private String recipeLikedTopic;
+
     @Scheduled(fixedDelay = 1000)
     public void publishedEvent() {
 
@@ -51,12 +55,16 @@ public class OutboxPublisher {
                     case OutboxEvent.RECIPE_REMOVED -> recipeRemovedTopic;
                     case OutboxEvent.RECIPE_BANNED -> recipeBannedTopic;
                     case OutboxEvent.RECIPE_UNBANNED -> recipeUnbannedTopic;
+                    case OutboxEvent.RECIPE_LIKED -> recipeLikedTopic;
                     default -> throw new IllegalArgumentException(
                             "Unknown event type: " + event.getEventType());
                 };
 
-                RecipeEvent recipe = new RecipeEvent(event.getAggregateId(), event.getId(), event.getCreatedAt());
-                String payload = objectMapper.writeValueAsString(recipe);
+                String payload = OutboxEvent.RECIPE_LIKED.equals(event.getEventType())
+                        ? objectMapper.writeValueAsString(
+                                objectMapper.readValue(event.getPayload(), NotificationEvent.class).withEventId(event.getId()))
+                        : objectMapper.writeValueAsString(
+                                new RecipeEvent(event.getAggregateId(), event.getId(), event.getCreatedAt()));
                 kafkaTemplate.send(topic, event.getAggregateId().toString(), payload).get();
 
                 event.setPublishedAt(Instant.now());

@@ -13,6 +13,8 @@ import java.time.Instant;
 @Setter
 public class OutboxEvent {
 
+    public static final String USER_SUBSCRIBED = "USER_SUBSCRIBED";
+
     public static final String AGGREGATE_TYPE = "USER";
     public static final String USER_REMOVED = "USER_REMOVED";
 
@@ -29,6 +31,11 @@ public class OutboxEvent {
 
     @Column(name = "event_type", nullable = false)
     private String eventType;
+
+    @Column(name = "milestone_key", unique = true)
+    private String milestoneKey;
+
+    private String payload;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false)

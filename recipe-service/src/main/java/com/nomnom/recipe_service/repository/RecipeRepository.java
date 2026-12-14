@@ -1,5 +1,7 @@
 package com.nomnom.recipe_service.repository;
 
+import com.nomnom.NotificationCounterChange;
+
 import com.nomnom.recipe_service.entity.RecipeEntity;
 import com.nomnom.recipe_service.enums.RecipeStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -84,14 +86,18 @@ public interface RecipeRepository extends JpaRepository<RecipeEntity, Long> {
             """)
     int recordReactionEvent(@Param("eventId") Long eventId);
 
-    @Modifying
     @NativeQuery("""
-            UPDATE recipes
-            SET likes_count = likes_count + :likesChange,
-                dislikes_count = dislikes_count + :dislikesChange
-            WHERE id = :targetId
+            WITH updated AS (
+                UPDATE recipes
+                SET likes_count = likes_count + :likesChange,
+                    dislikes_count = dislikes_count + :dislikesChange
+                WHERE id = :targetId
+                RETURNING creator_id, likes_count
+            )
+            SELECT creator_id AS "userId", likes_count - :likesChange AS "previousCount",
+                   likes_count AS "currentCount" FROM updated
             """)
-    void updateReactionCounts(
+    Optional<NotificationCounterChange> updateReactionCounts(
             @Param("targetId") Long targetId,
             @Param("likesChange") int likesChange,
             @Param("dislikesChange") int dislikesChange);

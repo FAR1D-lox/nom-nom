@@ -2,6 +2,7 @@ package com.nomnom.user_service.service.impl;
 
 import java.util.stream.Stream;
 import com.nomnom.UserRole;
+import com.nomnom.NotificationMilestones;
 import com.nomnom.UserModerationEvent;
 import com.nomnom.SoftDeleteSettings;
 import com.nomnom.UserRegisteredEvent;
@@ -158,6 +159,8 @@ public class UserServiceImpl implements UserService {
             throw new SelfSubscriptionException("User cannot subscribe to themselves");
 
         userRepository.incrementSubscribersCount(otherId);
+        userRepository.readSubscribersCount(otherId).ifPresent(current ->
+                enqueueSubscriberMilestones(otherId, current - 1, current));
         userRepository.incrementSubscriptionsCount(myId);
         SubscribeEntity subscription = SubscribeEntity
                 .builder()
@@ -233,8 +236,15 @@ public class UserServiceImpl implements UserService {
                 .distinct().sorted().forEach(userRepository::lockUser);
         if (userRepository.restoreUser(userId, deletionId) != 0) {
             removedUserRepository.deleteById(userId);
-            subscribeRepository.restoreEligibleSubscriptions(userId);
+            subscribeRepository.restoreEligibleSubscriptions(userId).forEach(change ->
+                    enqueueSubscriberMilestones(change.getUserId(), change.getPreviousCount(), change.getCurrentCount()));
         }
+    }
+
+    private void enqueueSubscriberMilestones(Long userId, long previous, long current) {
+        NotificationMilestones.crossed(previous, current).forEach(threshold ->
+                outboxEventRepository.enqueueMilestone(userId, userId, threshold,
+                        "You reached " + threshold + " followers"));
     }
 
     @Override
