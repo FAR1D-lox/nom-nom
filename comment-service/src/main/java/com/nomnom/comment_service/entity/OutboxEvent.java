@@ -13,6 +13,9 @@ import java.time.Instant;
 @Setter
 public class OutboxEvent {
 
+    public static final String COMMENT_LIKED = "COMMENT_LIKED";
+    public static final String COMMENT_ANSWERED = "COMMENT_ANSWERED";
+
     public static final String AGGREGATE_TYPE = "COMMENT";
     public static final String COMMENT_RESTORED = "COMMENT_RESTORED";
     public static final String COMMENT_ADDED = "COMMENT_ADDED";
@@ -31,6 +34,9 @@ public class OutboxEvent {
 
     @Column(name = "event_type", nullable = false)
     private String eventType;
+
+    @Column(name = "milestone_key", unique = true)
+    private String milestoneKey;
 
     @Column(nullable = false)
     private String payload;

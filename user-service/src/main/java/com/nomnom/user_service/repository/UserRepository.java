@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.Optional;
 
 public interface UserRepository extends JpaRepository<UserEntity, Long> {
     @NativeQuery("SELECT EXISTS (SELECT 1 FROM users WHERE username = :username)")
@@ -21,6 +22,9 @@ public interface UserRepository extends JpaRepository<UserEntity, Long> {
             UPDATE users SET subscribers_count = subscribers_count + 1 WHERE id = :user_id
             """)
     void incrementSubscribersCount(@Param("user_id") Long userId);
+
+    @NativeQuery("SELECT subscribers_count FROM users WHERE id = :id")
+    Optional<Long> readSubscribersCount(@Param("id") Long userId);
 
     @Modifying(clearAutomatically = true)
     @NativeQuery("""

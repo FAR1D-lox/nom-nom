@@ -1,6 +1,7 @@
 package com.nomnom.recipe_service.service.impl;
 
 import com.nomnom.ReactionType;
+import com.nomnom.NotificationMilestones;
 import com.nomnom.ReactionChangedEvent;
 import com.nomnom.SoftDeleteSettings;
 import com.nomnom.ingredient.grpc.IngredientInfo;
@@ -323,7 +324,10 @@ public class RecipeServiceImpl implements RecipeService {
         int likesChange = countChange(ReactionType.LIKE, previousReaction, currentReaction);
         int dislikesChange = countChange(ReactionType.DISLIKE, previousReaction, currentReaction);
         if (likesChange != 0 || dislikesChange != 0) {
-            recipeRepository.updateReactionCounts(event.targetId(), likesChange, dislikesChange);
+            recipeRepository.updateReactionCounts(event.targetId(), likesChange, dislikesChange)
+                    .ifPresent(change -> NotificationMilestones.crossed(change.getPreviousCount(), change.getCurrentCount())
+                            .forEach(threshold -> outboxEventRepository.enqueueMilestone(event.targetId(),
+                                    change.getUserId(), threshold, "Your recipe reached " + threshold + " likes")));
         }
     }
 

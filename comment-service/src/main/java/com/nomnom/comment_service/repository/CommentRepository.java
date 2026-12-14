@@ -1,5 +1,7 @@
 package com.nomnom.comment_service.repository;
 
+import com.nomnom.NotificationCounterChange;
+
 import com.nomnom.comment_service.entity.CommentEntity;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -134,14 +136,18 @@ public interface CommentRepository extends JpaRepository<CommentEntity, Long> {
             """)
     int recordReactionEvent(@Param("eventId") Long eventId);
 
-    @Modifying
     @NativeQuery("""
-            UPDATE comments
-            SET likes_count = likes_count + :likesChange,
-                dislikes_count = dislikes_count + :dislikesChange
-            WHERE id = :targetId
+            WITH updated AS (
+                UPDATE comments
+                SET likes_count = likes_count + :likesChange,
+                    dislikes_count = dislikes_count + :dislikesChange
+                WHERE id = :targetId
+                RETURNING author_id, likes_count
+            )
+            SELECT author_id AS "userId", likes_count - :likesChange AS "previousCount",
+                   likes_count AS "currentCount" FROM updated
             """)
-    void updateReactionCounts(
+    Optional<NotificationCounterChange> updateReactionCounts(
             @Param("targetId") Long targetId,
             @Param("likesChange") int likesChange,
             @Param("dislikesChange") int dislikesChange);

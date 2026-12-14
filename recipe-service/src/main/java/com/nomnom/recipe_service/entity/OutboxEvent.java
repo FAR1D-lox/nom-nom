@@ -13,6 +13,8 @@ import java.time.Instant;
 @Setter
 public class OutboxEvent {
 
+    public static final String RECIPE_LIKED = "RECIPE_LIKED";
+
     public static final String AGGREGATE_TYPE = "RECIPE";
     public static final String RECIPE_ADDED = "RECIPE_ADDED";
     public static final String RECIPE_RESTORED = "RECIPE_RESTORED";
@@ -33,6 +35,11 @@ public class OutboxEvent {
 
     @Column(name = "event_type", nullable = false)
     private String eventType;
+
+    @Column(name = "milestone_key", unique = true)
+    private String milestoneKey;
+
+    private String payload;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false)

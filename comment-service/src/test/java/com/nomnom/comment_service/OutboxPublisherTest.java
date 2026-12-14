@@ -1,11 +1,16 @@
-package com.nomnom.comment_service.kafka;
+package com.nomnom.comment_service;
+
+import com.nomnom.comment_service.kafka.OutboxPublisher;
 
 import com.nomnom.CommentAddedEvent;
 import com.nomnom.CommentRemovedEvent;
+import com.nomnom.NotificationEvent;
 import com.nomnom.comment_service.entity.OutboxEvent;
 import com.nomnom.comment_service.repository.OutboxEventRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -78,6 +83,28 @@ class OutboxPublisherTest {
         verify(repository).save(added);
         verify(repository).save(removed);
         verify(repository).save(restored);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "COMMENT_ANSWERED, commentAnsweredTopic, comment-answered-topic",
+            "COMMENT_LIKED, commentLikedTopic, comment-liked-topic"
+    })
+    void publishesNotificationsWithTheOutboxId(String eventType, String topicField, String topic) {
+        NotificationEvent notification = new NotificationEvent(3L, REPLY_COMMENT_ID, "Update");
+        OutboxEvent event = outboxEvent(ADD_OUTBOX_ID, eventType, notification);
+        when(repository.findTop100ByPublishedAtIsNullOrderByIdAsc()).thenReturn(List.of(event));
+        when(kafkaTemplate.send(eq(topic), eq(RECIPE_ID.toString()), anyString()))
+                .thenReturn(CompletableFuture.completedFuture(null));
+        OutboxPublisher publisher = new OutboxPublisher(kafkaTemplate, repository, objectMapper);
+        ReflectionTestUtils.setField(publisher, topicField, topic);
+
+        publisher.publishedEvent();
+
+        ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
+        verify(kafkaTemplate).send(eq(topic), eq(RECIPE_ID.toString()), message.capture());
+        assertEquals(notification.withEventId(ADD_OUTBOX_ID), objectMapper.readValue(message.getValue(), NotificationEvent.class));
+        verify(repository).save(event);
     }
 
     private OutboxEvent outboxEvent(Long id, String eventType, Object payload) {

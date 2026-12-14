@@ -1,6 +1,7 @@
 package com.nomnom.comment_service.kafka;
 
 import com.nomnom.CommentAddedEvent;
+import com.nomnom.NotificationEvent;
 import com.nomnom.CommentRemovedEvent;
 import com.nomnom.comment_service.entity.OutboxEvent;
 import com.nomnom.comment_service.repository.OutboxEventRepository;
@@ -33,6 +34,12 @@ public class OutboxPublisher {
 
     @Value("${app.kafka.topics.comment-restored}")
     private String commentRestoredTopic;
+
+    @Value("${app.kafka.topics.comment-answered:comment-answered-topic}")
+    private String commentAnsweredTopic;
+
+    @Value("${app.kafka.topics.comment-liked:comment-liked-topic}")
+    private String commentLikedTopic;
 
     @Scheduled(fixedDelay = 1000)
     public void publishedEvent() {
@@ -71,6 +78,11 @@ public class OutboxPublisher {
                 topic = commentRemovedTopic;
                 payload = objectMapper.writeValueAsString(
                         new CommentRemovedEvent(comment.recipeId(), comment.commentIds(), event.getId()));
+            }
+            case OutboxEvent.COMMENT_ANSWERED, OutboxEvent.COMMENT_LIKED -> {
+                topic = OutboxEvent.COMMENT_ANSWERED.equals(event.getEventType()) ? commentAnsweredTopic : commentLikedTopic;
+                NotificationEvent notification = objectMapper.readValue(event.getPayload(), NotificationEvent.class);
+                payload = objectMapper.writeValueAsString(notification.withEventId(event.getId()));
             }
             default -> throw new IllegalArgumentException("Unknown event type: " + event.getEventType());
         }

@@ -37,6 +37,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -112,6 +113,24 @@ class RecipeReactionCounterIntegrationTest {
     }
 
     @Test
+    void enqueuesTheTenthLikeOnlyOnceAfterTheCountDropsAndRecovers() {
+        Long targetId = createTarget();
+        entityManager.createNativeQuery("UPDATE recipes SET likes_count = 9 WHERE id = :id")
+                .setParameter("id", targetId).executeUpdate();
+        entityManager.clear();
+
+        apply(targetId, USER_ID, 1L, null, ReactionType.LIKE);
+        apply(targetId, USER_ID, 2L, ReactionType.LIKE, null);
+        apply(targetId, USER_ID, 3L, null, ReactionType.LIKE);
+
+        assertCounters(targetId, 10L, 0L);
+        assertEquals(1L, ((Number) entityManager.createNativeQuery("""
+                SELECT count(*) FROM outbox_events WHERE event_type = 'RECIPE_LIKED'
+                AND milestone_key = :key
+                """).setParameter("key", targetId + ":10").getSingleResult()).longValue());
+    }
+
+    @Test
     void appliesAllDistinctDeltasEvenWhenEventsArriveOutOfOrder() {
         Long targetId = createTarget();
 
@@ -129,7 +148,7 @@ class RecipeReactionCounterIntegrationTest {
     @Test
     void keepsCountersCurrentWhileTargetIsHidden() {
         Long targetId = createTarget();
-        targets.markRemoved(java.util.List.of(targetId), RecipeStatus.REMOVED.ordinal(), Instant.now());
+        targets.markRemoved(List.of(targetId), RecipeStatus.REMOVED.ordinal(), Instant.now());
         entityManager.clear();
 
         apply(targetId, USER_ID, 1L, null, ReactionType.LIKE);
@@ -181,7 +200,7 @@ class RecipeReactionCounterIntegrationTest {
         Long targetId = createTarget();
         targets.markManuallyRemoved(targetId);
         removedUsers.markRemoved(USER_ID);
-        targets.markRemoved(java.util.List.of(targetId), RecipeStatus.REMOVED.ordinal(),
+        targets.markRemoved(List.of(targetId), RecipeStatus.REMOVED.ordinal(),
                 Instant.now().plus(1, ChronoUnit.DAYS));
         entityManager.clear();
 
@@ -196,7 +215,7 @@ class RecipeReactionCounterIntegrationTest {
     void doesNotRestoreAnotherOwnersRecipeOrAnExpiredRecipe() {
         Long targetId = createTarget();
         targets.markManuallyRemoved(targetId);
-        targets.markRemoved(java.util.List.of(targetId), RecipeStatus.REMOVED.ordinal(),
+        targets.markRemoved(List.of(targetId), RecipeStatus.REMOVED.ordinal(),
                 Instant.now().plus(1, ChronoUnit.DAYS));
         entityManager.clear();
 

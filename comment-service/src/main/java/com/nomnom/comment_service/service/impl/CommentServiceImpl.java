@@ -1,6 +1,8 @@
 package com.nomnom.comment_service.service.impl;
 
 import com.nomnom.ReactionChangedEvent;
+import com.nomnom.NotificationEvent;
+import com.nomnom.NotificationMilestones;
 import com.nomnom.ReactionType;
 import com.nomnom.SoftDeleteSettings;
 import com.nomnom.CommentAddedEvent;
@@ -94,18 +96,22 @@ public class CommentServiceImpl implements CommentService {
         if (recipe.isBanned())
             throw new AccessDeniedException("Recipe with id = " + recipeId + " has banned");
 
-        if (addDto.parentId() != null &&
-                !commentRepository.existsByIdAndRecipeId(addDto.parentId(), recipeId)) {
-            throw new CommentNotFoundException("Parent comment not found");
-        }
+        CommentEntity parent = addDto.parentId() == null ? null
+                : commentRepository.findByIdAndRecipeId(addDto.parentId(), recipeId)
+                        .orElseThrow(() -> new CommentNotFoundException("Parent comment not found"));
 
         CommentEntity comment = commentMapper.dtoToEntity(addDto, recipeId, userId);
         CommentEntity saved = commentRepository.save(comment);
 
-        if (addDto.parentId() != null) {
+        if (parent != null) {
             commentRepository.incrementAncestorsCommentsCount(
                     addDto.parentId(), recipeId
             );
+            if (!userId.equals(parent.getAuthorId())) {
+                NotificationEvent event = new NotificationEvent(
+                        parent.getAuthorId(), saved.getId(), "Someone replied to your comment");
+                enqueue(saved.getId(), OutboxEvent.COMMENT_ANSWERED, objectMapper.writeValueAsString(event));
+            }
         }
 
         enqueue(recipeId, OutboxEvent.COMMENT_ADDED,
@@ -220,7 +226,10 @@ public class CommentServiceImpl implements CommentService {
         int likesChange = countChange(ReactionType.LIKE, previousReaction, currentReaction);
         int dislikesChange = countChange(ReactionType.DISLIKE, previousReaction, currentReaction);
         if (likesChange != 0 || dislikesChange != 0) {
-            commentRepository.updateReactionCounts(event.targetId(), likesChange, dislikesChange);
+            commentRepository.updateReactionCounts(event.targetId(), likesChange, dislikesChange)
+                    .ifPresent(change -> NotificationMilestones.crossed(change.getPreviousCount(), change.getCurrentCount())
+                            .forEach(threshold -> outboxEventRepository.enqueueMilestone(event.targetId(),
+                                    change.getUserId(), threshold, "Your comment reached " + threshold + " likes")));
         }
     }
 

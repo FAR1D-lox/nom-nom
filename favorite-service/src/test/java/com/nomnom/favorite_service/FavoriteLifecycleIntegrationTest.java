@@ -1,5 +1,6 @@
 package com.nomnom.favorite_service;
 
+import com.nomnom.favorite_service.entity.FavoriteEntityId;
 import com.nomnom.favorite_service.grpc.RecipeClient;
 import com.nomnom.favorite_service.kafka.FavoriteKafkaListener;
 import com.nomnom.favorite_service.mapper.RequestAddFavoriteDto;
@@ -7,18 +8,17 @@ import com.nomnom.favorite_service.mapper.ResponseListFavoriteDto;
 import com.nomnom.favorite_service.service.FavoriteLifecycleService;
 import com.nomnom.favorite_service.service.FavoriteService;
 import com.nomnom.recipe.grpc.RecipePreview;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 
@@ -31,6 +31,8 @@ import static org.mockito.Mockito.when;
 @Transactional
 class FavoriteLifecycleIntegrationTest {
 
+    private static final FavoriteEntityId FAVORITE_ID = new FavoriteEntityId(3L, 12L);
+
     @Autowired
     private FavoriteService favorites;
 
@@ -41,7 +43,7 @@ class FavoriteLifecycleIntegrationTest {
     private FavoriteLifecycleService lifecycle;
 
     @Autowired
-    private JdbcTemplate jdbc;
+    private EntityManager entityManager;
 
     @MockitoBean
     private RecipeClient recipeClient;
@@ -62,7 +64,7 @@ class FavoriteLifecycleIntegrationTest {
         } else {
             removeUser();
         }
-        OffsetDateTime firstDeletion = deletedAt();
+        Instant firstDeletion = deletedAt();
         assertNotNull(firstDeletion);
 
         if (recipeFirst) {
@@ -96,7 +98,7 @@ class FavoriteLifecycleIntegrationTest {
         assertEquals(12L, favorites.getFavoriteList(3L, 99L, 40).getFirst().recipeId());
 
         favorites.removeFavorite(3L, 12L);
-        assertEquals(0, rowCount());
+        assertEquals(0L, rowCount());
     }
 
     @ParameterizedTest
@@ -104,14 +106,18 @@ class FavoriteLifecycleIntegrationTest {
     void purgesExpiredFavoritesEvenIfTheTargetsAreRestored(boolean restoreFirst) {
         removeRecipe();
         removeUser();
-        jdbc.update("update favorites set deleted_at = now() - interval '15 days' where user_id = 3 and recipe_id = 12");
+        entityManager.createQuery("update FavoriteEntity f set f.deletedAt = :expired where f.id = :id")
+                .setParameter("expired", Instant.now().minus(15, ChronoUnit.DAYS))
+                .setParameter("id", FAVORITE_ID)
+                .executeUpdate();
+        entityManager.clear();
         if (restoreFirst) {
             restoreRecipe();
             restoreUser();
             assertTrue(favorites.getFavoriteList(3L, null, 40).isEmpty());
         }
         lifecycle.purgeExpired();
-        assertEquals(0, rowCount());
+        assertEquals(0L, rowCount());
     }
 
     @Test
@@ -122,7 +128,7 @@ class FavoriteLifecycleIntegrationTest {
                 {"userId":3,"deletionId":1,"occurredAt":"%s"}
                 """.formatted(firstDeletion));
 
-        assertEquals(firstDeletion, deletedAt().toInstant());
+        assertEquals(firstDeletion, deletedAt());
     }
 
     private void removeRecipe() {
@@ -141,12 +147,15 @@ class FavoriteLifecycleIntegrationTest {
         listener.userRestored("{\"userId\":3,\"deletionId\":1}");
     }
 
-    private OffsetDateTime deletedAt() {
-        return jdbc.queryForObject("select deleted_at from favorites where user_id = 3 and recipe_id = 12",
-                OffsetDateTime.class);
+    private Instant deletedAt() {
+        return entityManager.createQuery("select f.deletedAt from FavoriteEntity f where f.id = :id", Instant.class)
+                .setParameter("id", FAVORITE_ID)
+                .getSingleResult();
     }
 
-    private Integer rowCount() {
-        return jdbc.queryForObject("select count(*) from favorites where user_id = 3 and recipe_id = 12", Integer.class);
+    private long rowCount() {
+        return entityManager.createQuery("select count(f) from FavoriteEntity f where f.id = :id", Long.class)
+                .setParameter("id", FAVORITE_ID)
+                .getSingleResult();
     }
 }

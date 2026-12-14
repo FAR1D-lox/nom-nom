@@ -1,5 +1,7 @@
 package com.nomnom.user_service.repository;
 
+import com.nomnom.NotificationCounterChange;
+
 import com.nomnom.user_service.entity.SubscribeEntity;
 import com.nomnom.user_service.entity.UserEntity;
 import org.springframework.data.domain.Pageable;
@@ -75,7 +77,6 @@ public interface SubscribeRepository extends JpaRepository<SubscribeEntity, Long
             """)
     void markRemovedByUser(@Param("id") Long userId, @Param("deadline") Instant deadline);
 
-    @Modifying
     @NativeQuery("""
             WITH restored AS (
                 UPDATE subscribes s SET will_removed_at = NULL
@@ -92,13 +93,17 @@ public interface SubscribeRepository extends JpaRepository<SubscribeEntity, Long
                 SELECT id, COUNT(*) FILTER (WHERE subscriber) AS subscribers,
                     COUNT(*) FILTER (WHERE NOT subscriber) AS subscriptions
                 FROM changes GROUP BY id
+            ), updated AS (
+                UPDATE users u
+                SET subscribers_count = u.subscribers_count + totals.subscribers,
+                    subscriptions_count = u.subscriptions_count + totals.subscriptions
+                FROM totals WHERE totals.id = u.id
+                RETURNING u.id, u.subscribers_count, totals.subscribers
             )
-            UPDATE users u
-            SET subscribers_count = u.subscribers_count + totals.subscribers,
-                subscriptions_count = u.subscriptions_count + totals.subscriptions
-            FROM totals WHERE totals.id = u.id
+            SELECT id AS "userId", subscribers_count - subscribers AS "previousCount",
+                   subscribers_count AS "currentCount" FROM updated WHERE subscribers > 0
             """)
-    void restoreEligibleSubscriptions(@Param("id") Long userId);
+    List<NotificationCounterChange> restoreEligibleSubscriptions(@Param("id") Long userId);
 
     @NativeQuery("""
             SELECT subscription_id FROM subscribes WHERE subscriber_id = :id
