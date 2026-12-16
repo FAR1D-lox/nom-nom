@@ -17,6 +17,7 @@ public class OutboxEvent {
 
     public static final String AGGREGATE_TYPE = "RECIPE";
     public static final String RECIPE_ADDED = "RECIPE_ADDED";
+    public static final String RECIPE_SEARCH_CHANGED = "RECIPE_SEARCH_CHANGED";
     public static final String RECIPE_RESTORED = "RECIPE_RESTORED";
     public static final String RECIPE_REMOVED = "RECIPE_REMOVED";
     public static final String RECIPE_BANNED = "RECIPE_BANNED";

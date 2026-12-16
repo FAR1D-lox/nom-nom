@@ -3,10 +3,13 @@ package com.nomnom.recipe_service.kafka;
 import com.nomnom.RecipeEvent;
 import com.nomnom.NotificationEvent;
 import com.nomnom.recipe_service.entity.OutboxEvent;
+import com.nomnom.recipe_service.enums.RecipeStatus;
 import com.nomnom.recipe_service.repository.OutboxEventRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -36,11 +39,19 @@ public class OutboxPublisher {
     @Value("${app.kafka.topics.recipe-unbanned:recipe-unbanned-topic}")
     private String recipeUnbannedTopic;
 
-    @Value("${app.kafka.topics.recipe-restored}")
+    @Value("${app.kafka.topics.recipe-restored:recipe-restored-topic}")
     private String recipeRestoredTopic;
 
     @Value("${app.kafka.topics.recipe-liked:recipe-liked-topic}")
     private String recipeLikedTopic;
+
+    @Value("${app.kafka.topics.recipe-search-changed:recipe-search-changed-topic}")
+    private String recipeSearchChangedTopic;
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void enqueueSearchBackfill() {
+        repository.enqueueSearchBackfill(RecipeStatus.ALLOWED.ordinal());
+    }
 
     @Scheduled(fixedDelay = 1000)
     public void publishedEvent() {
@@ -56,6 +67,7 @@ public class OutboxPublisher {
                     case OutboxEvent.RECIPE_BANNED -> recipeBannedTopic;
                     case OutboxEvent.RECIPE_UNBANNED -> recipeUnbannedTopic;
                     case OutboxEvent.RECIPE_LIKED -> recipeLikedTopic;
+                    case OutboxEvent.RECIPE_SEARCH_CHANGED -> recipeSearchChangedTopic;
                     default -> throw new IllegalArgumentException(
                             "Unknown event type: " + event.getEventType());
                 };

@@ -2,11 +2,14 @@ package com.nomnom.user_service.kafka;
 
 import com.nomnom.UserRemovedEvent;
 import com.nomnom.NotificationEvent;
+import com.nomnom.UserSearchChangedEvent;
 import com.nomnom.user_service.entity.OutboxEvent;
 import com.nomnom.user_service.repository.OutboxEventRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -30,21 +33,34 @@ public class OutboxPublisher {
     @Value("${app.kafka.topics.user-subscribed:user-subscribed-topic}")
     private String userSubscribedTopic;
 
+    @Value("${app.kafka.topics.user-search-changed:user-search-changed-topic}")
+    private String userSearchChangedTopic;
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void enqueueSearchBackfill() {
+        repository.enqueueSearchBackfill();
+    }
+
     @Scheduled(fixedDelay = 1000)
     public void publishEvents() {
         List<OutboxEvent> events = repository.findTop100ByPublishedAtIsNullOrderByIdAsc();
         for (OutboxEvent event : events) {
             try {
-                boolean subscribed = OutboxEvent.USER_SUBSCRIBED.equals(event.getEventType());
-                String payload = subscribed
-                        ? objectMapper.writeValueAsString(
-                                objectMapper.readValue(event.getPayload(), NotificationEvent.class).withEventId(event.getId()))
-                        : objectMapper.writeValueAsString(
-                                new UserRemovedEvent(event.getAggregateId(), event.getId(), event.getCreatedAt()));
-                kafkaTemplate.send(
-                        subscribed ? userSubscribedTopic : userRemovedTopic,
-                        event.getAggregateId().toString(),
-                        payload).get();
+                String topic = switch (event.getEventType()) {
+                    case OutboxEvent.USER_SUBSCRIBED -> userSubscribedTopic;
+                    case OutboxEvent.USER_SEARCH_CHANGED -> userSearchChangedTopic;
+                    case OutboxEvent.USER_REMOVED -> userRemovedTopic;
+                    default -> throw new IllegalArgumentException("Unknown event type: " + event.getEventType());
+                };
+                Object eventPayload = switch (event.getEventType()) {
+                    case OutboxEvent.USER_SUBSCRIBED ->
+                            objectMapper.readValue(event.getPayload(), NotificationEvent.class).withEventId(event.getId());
+                    case OutboxEvent.USER_SEARCH_CHANGED ->
+                            new UserSearchChangedEvent(event.getAggregateId(), event.getSearchUsername(), event.getId());
+                    default -> new UserRemovedEvent(event.getAggregateId(), event.getId(), event.getCreatedAt());
+                };
+                kafkaTemplate.send(topic, event.getAggregateId().toString(),
+                        objectMapper.writeValueAsString(eventPayload)).get();
 
                 event.setPublishedAt(Instant.now());
                 repository.save(event);

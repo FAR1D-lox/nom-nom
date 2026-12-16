@@ -14,6 +14,39 @@ message RecipePreview {
   optional string preview_url = 2;
 }
 
+
+message GetRecipesByIdsRequest {
+  repeated int64 recipe_ids = 1;
+}
+
+enum RecipeUnitOfAccount {
+  RECIPE_UNIT_OF_ACCOUNT_UNSPECIFIED = 0;
+  GRAM = 1;
+  LITER = 2;
+  GLASSES = 3;
+  TEASPOONS = 4;
+}
+
+message RecipeIngredient {
+  int64 ingredient_id = 1;
+  string name = 2;
+  string quantity = 3;
+  RecipeUnitOfAccount unit_of_account = 4;
+}
+
+message RecipeCard {
+  int64 recipe_id = 1;
+  string title = 2;
+  optional string preview_url = 3;
+  repeated RecipeIngredient ingredients = 4;
+}
+
+message GetRecipesByIdsResponse {
+  repeated RecipeCard recipes = 1;
+}
+
 service RecipeService {
   rpc GetRecipePreview (RecipePreviewRequest) returns (RecipePreview);
+  rpc GetRecipesByIds (GetRecipesByIdsRequest) returns (GetRecipesByIdsResponse);
+  rpc GetRecipesForIndex (GetRecipesByIdsRequest) returns (GetRecipesByIdsResponse);
 }

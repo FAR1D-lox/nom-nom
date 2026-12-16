@@ -14,6 +14,7 @@ import java.time.Instant;
 public class OutboxEvent {
 
     public static final String USER_SUBSCRIBED = "USER_SUBSCRIBED";
+    public static final String USER_SEARCH_CHANGED = "USER_SEARCH_CHANGED";
 
     public static final String AGGREGATE_TYPE = "USER";
     public static final String USER_REMOVED = "USER_REMOVED";
@@ -36,6 +37,9 @@ public class OutboxEvent {
     private String milestoneKey;
 
     private String payload;
+
+    @Column(name = "search_username")
+    private String searchUsername;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false)
