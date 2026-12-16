@@ -19,6 +19,8 @@ public interface RecipeIngredientRepository extends JpaRepository<RecipeIngredie
             """)
     List<RecipeIngredientEntity> findAllByRecipeId(@Param("recipe_id") Long recipeId);
 
+    List<RecipeIngredientEntity> findAllByIdRecipeIdInOrderByIdRecipeIdAscIdIngredientIdAsc(List<Long> recipeIds);
+
     @Modifying
     @Query(value = """
             DELETE FROM RecipeIngredientEntity r\s

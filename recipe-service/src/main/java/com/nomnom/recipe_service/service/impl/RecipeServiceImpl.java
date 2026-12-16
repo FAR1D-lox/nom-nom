@@ -147,6 +147,7 @@ public class RecipeServiceImpl implements RecipeService {
         }
 
         List<ResponseRecipeIngredientDto> currentIngredients = getIngredients(recipeId);
+        addOutboxEvent(recipeId, OutboxEvent.RECIPE_SEARCH_CHANGED);
         return mapper.toResponseDto(updatedRecipe, currentIngredients, true);
     }
 
@@ -182,7 +183,7 @@ public class RecipeServiceImpl implements RecipeService {
         ).toList();
         recipeIngredientRepository.saveAll(ingredients);
 
-        addOutboxEvent(addedRecipe.getId(), OutboxEvent.RECIPE_ADDED);
+        addRecipeLifecycleEvent(addedRecipe.getId(), OutboxEvent.RECIPE_ADDED);
 
         List<ResponseRecipeIngredientDto> addedIngredients = getIngredients(addedRecipe.getId());
         return mapper.toResponseDto(addedRecipe, addedIngredients, true);
@@ -211,7 +212,7 @@ public class RecipeServiceImpl implements RecipeService {
         recipe.setStatus(RecipeStatus.BANNED);
         recipeRepository.save(recipe);
 
-        addOutboxEvent(recipeId, OutboxEvent.RECIPE_BANNED);
+        addRecipeLifecycleEvent(recipeId, OutboxEvent.RECIPE_BANNED);
     }
 
     @Override
@@ -225,7 +226,7 @@ public class RecipeServiceImpl implements RecipeService {
         recipe.setStatus(RecipeStatus.ALLOWED);
         recipeRepository.save(recipe);
 
-        addOutboxEvent(recipeId, OutboxEvent.RECIPE_UNBANNED);
+        addRecipeLifecycleEvent(recipeId, OutboxEvent.RECIPE_UNBANNED);
     }
 
 
@@ -271,7 +272,7 @@ public class RecipeServiceImpl implements RecipeService {
             return;
         }
         recipeRepository.markRemoved(recipeIds, RecipeStatus.REMOVED.ordinal(), deadline)
-                .forEach(id -> addOutboxEvent(id, OutboxEvent.RECIPE_REMOVED));
+                .forEach(id -> addRecipeLifecycleEvent(id, OutboxEvent.RECIPE_REMOVED));
     }
 
     @Transactional
@@ -292,6 +293,11 @@ public class RecipeServiceImpl implements RecipeService {
 
     private boolean recordCommentEvent(Long eventId) {
         return eventId == null || recipeRepository.recordCommentEvent(eventId) == 1;
+    }
+
+    private void addRecipeLifecycleEvent(Long recipeId, String eventType) {
+        addOutboxEvent(recipeId, eventType);
+        addOutboxEvent(recipeId, OutboxEvent.RECIPE_SEARCH_CHANGED);
     }
 
     private void addOutboxEvent(Long recipeId, String eventType) {
@@ -358,7 +364,7 @@ public class RecipeServiceImpl implements RecipeService {
     private void restoreEligibleRecipes(List<Long> recipeIds) {
         if (!recipeIds.isEmpty()) {
             recipeRepository.restoreEligible(recipeIds)
-                    .forEach(id -> addOutboxEvent(id, OutboxEvent.RECIPE_RESTORED));
+                    .forEach(id -> addRecipeLifecycleEvent(id, OutboxEvent.RECIPE_RESTORED));
         }
     }
 }

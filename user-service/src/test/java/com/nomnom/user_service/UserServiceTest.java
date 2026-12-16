@@ -1,6 +1,7 @@
 package com.nomnom.user_service;
 
 import com.nomnom.user_service.repository.RemovedUserRepository;
+import com.nomnom.user_service.repository.OutboxEventRepository;
 import com.nomnom.UserRegisteredEvent;
 import com.nomnom.UserRole;
 import com.nomnom.user_service.entity.SubscribeEntity;
@@ -47,6 +48,9 @@ public class UserServiceTest {
 
     @Mock
     private RemovedUserRepository removedUserRepository;
+
+    @Mock
+    private OutboxEventRepository outboxEventRepository;
 
     @InjectMocks
     private UserServiceImpl userService;
@@ -126,11 +130,11 @@ public class UserServiceTest {
         RequestEditUserProfileDto editProfileDto = new RequestEditUserProfileDto("NewName", UserRole.DEFAULT, SubscribeVision.INVISIBLE);
         when(userRepository.findById(1L)).thenReturn(Optional.of(user1));
         when(userRepository.existsByUsername("NewName")).thenReturn(false);
-        when(userRepository.save(any(UserEntity.class))).thenReturn(user1);
+        when(userRepository.saveAndFlush(any(UserEntity.class))).thenReturn(user1);
         when(userMapper.toUserProfileDto(user1)).thenReturn(profileDto);
 
         assertNotNull(userService.editProfile(1L, editProfileDto, false));
-        verify(userRepository).save(any(UserEntity.class));
+        verify(userRepository).saveAndFlush(any(UserEntity.class));
 
     }
 
@@ -164,13 +168,13 @@ public class UserServiceTest {
         RequestEditUserProfileDto editDto = new RequestEditUserProfileDto("NewName", UserRole.ADMIN, SubscribeVision.VISIBLE);
         when(userRepository.findById(1L)).thenReturn(Optional.of(user1)); // у user1 видимость VISIBLE
         when(userRepository.existsByUsername("NewName")).thenReturn(false);
-        when(userRepository.save(any())).thenReturn(user1);
+        when(userRepository.saveAndFlush(any())).thenReturn(user1);
         when(userMapper.toUserProfileDto(any())).thenReturn(profileDto);
 
         ResponseUserProfileDto result = userService.editProfile(1L, editDto, true);
 
         assertNotNull(result);
-        verify(userRepository).save(any());
+        verify(userRepository).saveAndFlush(any());
     }
 
     @Test

@@ -1,20 +1,39 @@
 package com.nomnom.recipe_service.grpc;
 
+import com.nomnom.ingredient.grpc.IngredientInfo;
+import com.nomnom.recipe.grpc.GetRecipesByIdsRequest;
+import com.nomnom.recipe.grpc.GetRecipesByIdsResponse;
+import com.nomnom.recipe.grpc.RecipeCard;
+import com.nomnom.recipe.grpc.RecipeIngredient;
 import com.nomnom.recipe.grpc.RecipePreview;
 import com.nomnom.recipe.grpc.RecipePreviewRequest;
 import com.nomnom.recipe.grpc.RecipeServiceGrpc;
+import com.nomnom.recipe.grpc.RecipeUnitOfAccount;
+import com.nomnom.recipe_service.entity.RecipeEntity;
+import com.nomnom.recipe_service.entity.RecipeIngredientEntity;
 import com.nomnom.recipe_service.enums.RecipeStatus;
 import com.nomnom.recipe_service.repository.RecipeRepository;
+import com.nomnom.recipe_service.repository.RecipeIngredientRepository;
 import io.grpc.Status;
+import io.grpc.StatusRuntimeException;
 import io.grpc.stub.StreamObserver;
 import lombok.RequiredArgsConstructor;
 import net.devh.boot.grpc.server.service.GrpcService;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @GrpcService
 @RequiredArgsConstructor
 public class RecipeGrpcService extends RecipeServiceGrpc.RecipeServiceImplBase {
 
     private final RecipeRepository repository;
+    private final RecipeIngredientRepository ingredientRepository;
+    private final IngredientClient ingredientClient;
 
     @Override
     public void getRecipePreview(RecipePreviewRequest request, StreamObserver<RecipePreview> observer) {
@@ -26,5 +45,78 @@ public class RecipeGrpcService extends RecipeServiceGrpc.RecipeServiceImplBase {
             observer.onNext(preview.build());
             observer.onCompleted();
         }, () -> observer.onError(Status.NOT_FOUND.withDescription("Recipe is unavailable").asRuntimeException()));
+    }
+
+    @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public void getRecipesByIds(GetRecipesByIdsRequest request, StreamObserver<GetRecipesByIdsResponse> observer) {
+        respond(request, observer, true);
+    }
+
+    @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public void getRecipesForIndex(GetRecipesByIdsRequest request, StreamObserver<GetRecipesByIdsResponse> observer) {
+        respond(request, observer, false);
+    }
+
+    private void respond(GetRecipesByIdsRequest request, StreamObserver<GetRecipesByIdsResponse> observer,
+                         boolean includeNames) {
+        if (request.getRecipeIdsCount() > 100) {
+            observer.onError(Status.INVALID_ARGUMENT.withDescription("At most 100 recipe IDs are supported")
+                    .asRuntimeException());
+            return;
+        }
+
+        GetRecipesByIdsResponse.Builder response = GetRecipesByIdsResponse.newBuilder();
+        if (request.getRecipeIdsCount() != 0) {
+            List<RecipeEntity> recipes = repository.findAllByIdInAndStatus(request.getRecipeIdsList(), RecipeStatus.ALLOWED);
+            List<Long> recipeIds = recipes.stream().map(RecipeEntity::getId).toList();
+            if (!recipeIds.isEmpty()) {
+                List<RecipeIngredientEntity> ingredients = ingredientRepository
+                        .findAllByIdRecipeIdInOrderByIdRecipeIdAscIdIngredientIdAsc(recipeIds);
+                Map<Long, List<RecipeIngredientEntity>> byRecipe = ingredients.stream()
+                        .collect(Collectors.groupingBy(ingredient -> ingredient.getId().getRecipeId()));
+                Map<Long, String> names;
+                try {
+                    names = includeNames ? getIngredientNames(ingredients) : Map.of();
+                } catch (StatusRuntimeException exception) {
+                    observer.onError(exception);
+                    return;
+                }
+                for (RecipeEntity recipe : recipes) {
+                    List<RecipeIngredientEntity> required = byRecipe.getOrDefault(recipe.getId(), List.of());
+                    if (!includeNames || required.stream().allMatch(item -> names.containsKey(item.getId().getIngredientId()))) {
+                        response.addRecipes(toCard(recipe, required, names));
+                    }
+                }
+            }
+        }
+        observer.onNext(response.build());
+        observer.onCompleted();
+    }
+
+    private Map<Long, String> getIngredientNames(List<RecipeIngredientEntity> ingredients) {
+        List<Long> ids = ingredients.stream().map(ingredient -> ingredient.getId().getIngredientId()).distinct().toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        return ingredientClient.getIngredientById(ids).getIngredientsIdTitleList().stream()
+                .collect(Collectors.toMap(IngredientInfo::getId, IngredientInfo::getTitle));
+    }
+
+    private RecipeCard toCard(RecipeEntity recipe, List<RecipeIngredientEntity> ingredients, Map<Long, String> names) {
+        RecipeCard.Builder card = RecipeCard.newBuilder().setRecipeId(recipe.getId()).setTitle(recipe.getTitle());
+        if (recipe.getPreviewUrl() != null) {
+            card.setPreviewUrl(recipe.getPreviewUrl());
+        }
+        for (RecipeIngredientEntity ingredient : ingredients) {
+            long id = ingredient.getId().getIngredientId();
+            card.addIngredients(RecipeIngredient.newBuilder()
+                    .setIngredientId(id)
+                    .setName(names.getOrDefault(id, ""))
+                    .setQuantity(BigDecimal.valueOf(ingredient.getQuantity()).toPlainString())
+                    .setUnitOfAccount(RecipeUnitOfAccount.valueOf(ingredient.getUnitOfAccount().name())));
+        }
+        return card.build();
     }
 }

@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -23,4 +24,20 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
     void enqueueMilestone(@Param("targetId") Long targetId, @Param("userId") Long userId,
                           @Param("threshold") long threshold, @Param("message") String message);
     List<OutboxEvent> findTop100ByPublishedAtIsNullOrderByIdAsc();
+
+    @Modifying
+    @Transactional
+    @NativeQuery("""
+            WITH active_users AS MATERIALIZED (
+                SELECT u.id, u.username FROM users u
+                WHERE u.will_removed_at IS NULL AND NOT u.banned
+                  AND NOT EXISTS (SELECT 1 FROM outbox_events e WHERE e.milestone_key = 'search:' || u.id)
+                ORDER BY u.id FOR UPDATE
+            )
+            INSERT INTO outbox_events (aggregate_type, aggregate_id, event_type, milestone_key, search_username, created_at)
+            SELECT 'USER', id, 'USER_SEARCH_CHANGED', 'search:' || id, username, CURRENT_TIMESTAMP
+            FROM active_users
+            ON CONFLICT (milestone_key) DO NOTHING
+            """)
+    void enqueueSearchBackfill();
 }

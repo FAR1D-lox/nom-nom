@@ -1,6 +1,6 @@
 package com.nomnom.recipe_service.entity;
 
-import com.nomnom.recipe_service.enums.UnitOfAccount;
+import com.nomnom.UnitOfAccount;
 import jakarta.persistence.Column;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;

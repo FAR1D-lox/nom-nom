@@ -26,6 +26,9 @@ public interface UserRepository extends JpaRepository<UserEntity, Long> {
     @NativeQuery("SELECT subscribers_count FROM users WHERE id = :id")
     Optional<Long> readSubscribersCount(@Param("id") Long userId);
 
+    @NativeQuery("SELECT username FROM users WHERE id = :id AND will_removed_at IS NULL AND NOT banned")
+    Optional<String> findSearchableUsername(@Param("id") Long userId);
+
     @Modifying(clearAutomatically = true)
     @NativeQuery("""
             UPDATE users SET subscribers_count = GREATEST(subscribers_count - 1, 0) WHERE id = :user_id
@@ -64,7 +67,7 @@ public interface UserRepository extends JpaRepository<UserEntity, Long> {
             UPDATE users SET banned = :banned, moderation_event_id = :eventId
             WHERE id = :id AND (moderation_event_id IS NULL OR moderation_event_id < :eventId)
             """)
-    void applyModeration(@Param("id") Long userId, @Param("banned") boolean banned, @Param("eventId") Long eventId);
+    int applyModeration(@Param("id") Long userId, @Param("banned") boolean banned, @Param("eventId") Long eventId);
 
     @Modifying
     @NativeQuery("UPDATE users SET deletion_id = :deletionId WHERE id = :id")

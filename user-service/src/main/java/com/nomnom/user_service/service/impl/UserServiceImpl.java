@@ -62,7 +62,8 @@ public class UserServiceImpl implements UserService {
         UserEntity user = userRepository.findById(userId)
             .orElseThrow(() -> new UserNotFoundException("User with id = " + userId + " not found"));
 
-        if (!user.getUsername().equals(edit.username()) && userRepository.existsByUsername(edit.username())) {
+        boolean usernameChanged = !user.getUsername().equals(edit.username());
+        if (usernameChanged && userRepository.existsByUsername(edit.username())) {
             throw new UsernameTakenException("Username " + edit.username() + " has already taken by someone");
         }
 
@@ -90,7 +91,11 @@ public class UserServiceImpl implements UserService {
                 .subscriptionsCount(user.getSubscriptionsCount())
                 .build();
 
-        return userMapper.toUserProfileDto(userRepository.save(editedUser));
+        UserEntity saved = usernameChanged ? userRepository.saveAndFlush(editedUser) : userRepository.save(editedUser);
+        if (usernameChanged) {
+            enqueueUserSearchChange(userId, editedUser.isBanned() ? null : edit.username());
+        }
+        return userMapper.toUserProfileDto(saved);
     }
 
     @Override
@@ -204,6 +209,7 @@ public class UserServiceImpl implements UserService {
                 .subscribeVision(SubscribeVision.VISIBLE)
                 .build();
         userRepository.save(user);
+        enqueueUserSearchChange(event.id(), event.username());
     }
 
     @Override
@@ -227,6 +233,7 @@ public class UserServiceImpl implements UserService {
         event.setEventType(OutboxEvent.USER_REMOVED);
         outboxEventRepository.save(event);
         userRepository.recordDeletionId(userId, event.getId());
+        enqueueUserSearchChange(userId, null);
     }
 
     @Override
@@ -238,6 +245,7 @@ public class UserServiceImpl implements UserService {
             removedUserRepository.deleteById(userId);
             subscribeRepository.restoreEligibleSubscriptions(userId).forEach(change ->
                     enqueueSubscriberMilestones(change.getUserId(), change.getPreviousCount(), change.getCurrentCount()));
+            enqueueUserSearchChange(userId, userRepository.findSearchableUsername(userId).orElse(null));
         }
     }
 
@@ -247,10 +255,21 @@ public class UserServiceImpl implements UserService {
                         "You reached " + threshold + " followers"));
     }
 
+    private void enqueueUserSearchChange(Long userId, String username) {
+        OutboxEvent event = new OutboxEvent();
+        event.setAggregateId(userId);
+        event.setAggregateType(OutboxEvent.AGGREGATE_TYPE);
+        event.setEventType(OutboxEvent.USER_SEARCH_CHANGED);
+        event.setSearchUsername(username);
+        outboxEventRepository.save(event);
+    }
+
     @Override
     @Transactional
     public void applyModeration(UserModerationEvent event) {
         userRepository.lockUser(event.userId());
-        userRepository.applyModeration(event.userId(), event.banned(), event.eventId());
+        if (userRepository.applyModeration(event.userId(), event.banned(), event.eventId()) != 0) {
+            enqueueUserSearchChange(event.userId(), userRepository.findSearchableUsername(event.userId()).orElse(null));
+        }
     }
 }
