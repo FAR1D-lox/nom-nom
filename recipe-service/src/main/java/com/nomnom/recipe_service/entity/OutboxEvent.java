@@ -14,6 +14,7 @@ import java.time.Instant;
 public class OutboxEvent {
 
     public static final String RECIPE_LIKED = "RECIPE_LIKED";
+    public static final String RECIPE_VIEWED = "RECIPE_VIEWED";
 
     public static final String AGGREGATE_TYPE = "RECIPE";
     public static final String RECIPE_ADDED = "RECIPE_ADDED";
@@ -41,6 +42,9 @@ public class OutboxEvent {
     private String milestoneKey;
 
     private String payload;
+
+    @Column(name = "viewer_id")
+    private Long viewerId;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false)

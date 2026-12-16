@@ -29,10 +29,6 @@ dependencies {
     testCompileOnly("org.projectlombok:lombok")
     testAnnotationProcessor("org.projectlombok:lombok")
 
-    //runtimeOnly("org.postgresql:postgresql")
-    //implementation("org.springframework.boot:spring-boot-starter-data-jpa")
-    //testImplementation("org.springframework.boot:spring-boot-starter-data-jpa-test")
-
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
     implementation("org.mapstruct:mapstruct:1.6.3")
@@ -42,6 +38,7 @@ dependencies {
 
     implementation("net.devh:grpc-client-spring-boot-starter:3.1.0.RELEASE")
     implementation("org.springframework.boot:spring-boot-starter-kafka")
+    implementation("org.springframework.boot:spring-boot-starter-security")
 }
 
 tasks.withType<Test> {

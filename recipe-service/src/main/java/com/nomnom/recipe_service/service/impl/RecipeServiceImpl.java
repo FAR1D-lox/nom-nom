@@ -50,6 +50,7 @@ public class RecipeServiceImpl implements RecipeService {
 
 
     @Override
+    @Transactional
     public ResponseRecipeDto getRecipe(Long recipeId) {
         RecipeEntity recipe = recipeRepository.findByIdAndStatusNot(recipeId, RecipeStatus.REMOVED)
                 .orElseThrow(() -> new RecipeNotFoundException("Recipe with id = " + recipeId + " not found"));
@@ -86,6 +87,14 @@ public class RecipeServiceImpl implements RecipeService {
             }
         }
         List<ResponseRecipeIngredientDto> responseIngredients = getIngredients(recipeId);
+        if (currentUserId != null && recipe.getStatus() == RecipeStatus.ALLOWED) {
+            OutboxEvent view = new OutboxEvent();
+            view.setAggregateType(OutboxEvent.AGGREGATE_TYPE);
+            view.setAggregateId(recipeId);
+            view.setEventType(OutboxEvent.RECIPE_VIEWED);
+            view.setViewerId(currentUserId);
+            outboxEventRepository.save(view);
+        }
         return mapper.toResponseDto(recipe, responseIngredients, false);
     }
 

@@ -1,6 +1,7 @@
 package com.nomnom.recipe_service.kafka;
 
 import com.nomnom.RecipeEvent;
+import com.nomnom.RecipeViewedEvent;
 import com.nomnom.NotificationEvent;
 import com.nomnom.recipe_service.entity.OutboxEvent;
 import com.nomnom.recipe_service.enums.RecipeStatus;
@@ -45,6 +46,9 @@ public class OutboxPublisher {
     @Value("${app.kafka.topics.recipe-liked:recipe-liked-topic}")
     private String recipeLikedTopic;
 
+    @Value("${app.kafka.topics.recipe-viewed:recipe-viewed-topic}")
+    private String recipeViewedTopic;
+
     @Value("${app.kafka.topics.recipe-search-changed:recipe-search-changed-topic}")
     private String recipeSearchChangedTopic;
 
@@ -67,17 +71,20 @@ public class OutboxPublisher {
                     case OutboxEvent.RECIPE_BANNED -> recipeBannedTopic;
                     case OutboxEvent.RECIPE_UNBANNED -> recipeUnbannedTopic;
                     case OutboxEvent.RECIPE_LIKED -> recipeLikedTopic;
+                    case OutboxEvent.RECIPE_VIEWED -> recipeViewedTopic;
                     case OutboxEvent.RECIPE_SEARCH_CHANGED -> recipeSearchChangedTopic;
                     default -> throw new IllegalArgumentException(
                             "Unknown event type: " + event.getEventType());
                 };
 
-                String payload = OutboxEvent.RECIPE_LIKED.equals(event.getEventType())
-                        ? objectMapper.writeValueAsString(
-                                objectMapper.readValue(event.getPayload(), NotificationEvent.class).withEventId(event.getId()))
-                        : objectMapper.writeValueAsString(
-                                new RecipeEvent(event.getAggregateId(), event.getId(), event.getCreatedAt()));
-                kafkaTemplate.send(topic, event.getAggregateId().toString(), payload).get();
+                Object payload = switch (event.getEventType()) {
+                    case OutboxEvent.RECIPE_LIKED ->
+                            objectMapper.readValue(event.getPayload(), NotificationEvent.class).withEventId(event.getId());
+                    case OutboxEvent.RECIPE_VIEWED ->
+                            new RecipeViewedEvent(event.getAggregateId(), event.getViewerId(), event.getId(), event.getCreatedAt());
+                    default -> new RecipeEvent(event.getAggregateId(), event.getId(), event.getCreatedAt());
+                };
+                kafkaTemplate.send(topic, event.getAggregateId().toString(), objectMapper.writeValueAsString(payload)).get();
 
                 event.setPublishedAt(Instant.now());
                 repository.save(event);
