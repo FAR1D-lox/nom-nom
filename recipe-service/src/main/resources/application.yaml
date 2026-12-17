@@ -1,0 +1,62 @@
+spring:
+  application:
+    name: recipe-service
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    username: ${DATABASE_USER:postgres}
+    password: ${DATABASE_PASSWORD:postgres}
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5434/recipe_db}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  servlet:
+    multipart:
+      max-file-size: 100MB
+      max-request-size: 101MB
+  kafka:
+    consumer:
+      group-id: recipe-service
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: record
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+        delivery.timeout.ms: 30000
+        request.timeout.ms: 10000
+
+
+app:
+  media:
+    directory: ${RECIPE_MEDIA_DIRECTORY:./data/recipe-media}
+  kafka:
+    topics:
+      ingredient-removed: ingredient-removed-topic
+      comment-added: comment-added-topic
+      comment-removed: comment-removed-topic
+      user-removed: user-removed-topic
+      recipe-reaction-added: recipe-reaction-added-topic
+      recipe-reaction-removed: recipe-reaction-removed-topic
+      user-restored: user-restored-topic
+      recipe-restore-requested: recipe-restore-requested-topic
+      comment-restored: comment-restored-topic
+
+server:
+  port: 8089
+
+grpc:
+  server:
+    port: ${RECIPE_GRPC_PORT:9091}
+  client:
+    ingredient-service:
+      address: 'dns:///${INGREDIENT_GRPC_HOST:localhost}:${INGREDIENT_GRPC_PORT:9090}'
+      negotiation-type: PLAINTEXT
+      # noinspection undefined

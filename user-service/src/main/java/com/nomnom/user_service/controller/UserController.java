@@ -41,13 +41,6 @@ public class UserController {
         return service.getProfile(profileUserId, userId, canModerate(userDetails));
     }
 
-    //Переделать на пагинацию
-    @GetMapping("/profile/show/all")
-    public List<ResponseUserProfileDto> showAll(@AuthenticationPrincipal UserDetails userDetails) {
-        log.info("Called 'showAll'");
-        return filterVisibleProfiles(service.getAllProfiles(), userDetails);
-    }
-
     @PostMapping("/profile/edit/me")
     @PreAuthorize("isAuthenticated()")
     public ResponseUserProfileDto editMyProfile(

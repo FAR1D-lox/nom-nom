@@ -1,0 +1,36 @@
+spring:
+  application:
+    name: recommendation-service
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5444/recommendation_db}
+    username: ${DATABASE_USER:postgres}
+    password: ${DATABASE_PASSWORD:postgres}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: recommendation-service
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    listener:
+      ack-mode: record
+
+app:
+  kafka:
+    topics:
+      recipe-viewed: recipe-viewed-topic
+      recipe-reaction-added: recipe-reaction-added-topic
+      recipe-reaction-removed: recipe-reaction-removed-topic
+      recipe-search-changed: recipe-search-changed-topic
+
+grpc:
+  client:
+    recipe-service:
+      address: ${RECIPE_GRPC_ADDRESS:dns:///localhost:9091}
+      negotiation-type: plaintext
+
+server:
+  port: 8090

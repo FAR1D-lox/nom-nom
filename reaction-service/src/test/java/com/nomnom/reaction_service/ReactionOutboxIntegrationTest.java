@@ -49,7 +49,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @DataJpaTest(properties = {
-        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.jpa.hibernate.ddl-auto=update",
         "spring.jpa.properties.jakarta.persistence.create-database-schemas=true",
         "app.kafka.topics.recipe-reaction-added=recipe-reaction-added-topic",
         "app.kafka.topics.recipe-reaction-removed=recipe-reaction-removed-topic",

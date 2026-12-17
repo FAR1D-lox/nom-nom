@@ -52,16 +52,20 @@ public class OutboxPublisher {
                     case OutboxEvent.USER_MODERATION_CHANGED -> userModerationChangedTopic;
                     case OutboxEvent.USER_RESTORED -> userRestoredTopic;
                     case OutboxEvent.RECIPE_RESTORE_REQUESTED -> recipeRestoreRequestedTopic;
-                    case OutboxEvent.USER_REGISTERED, "USER_PROFILE_BACKFILLED" -> userRegisteredTopic;
+                    case OutboxEvent.USER_REGISTERED, "USER_PROFILE_BACKFILLED",
+                            "USER_USERNAME_BACKFILLED" -> userRegisteredTopic;
                     default -> throw new IllegalArgumentException(
                             "Unknown event type: " + event.getEventType()
                     );
                 };
 
-                kafkaTemplate.send(topic,
-                        event.getAggregateId().toString(),
-                        getPayload(event)
-                ).get();
+                String key = event.getAggregateId().toString();
+                if (userRegisteredTopic.equals(topic)) {
+                    // A released username can be claimed by a different account.
+                    kafkaTemplate.send(topic, 0, key, getPayload(event)).get();
+                } else {
+                    kafkaTemplate.send(topic, key, getPayload(event)).get();
+                }
 
                 event.setPublishedAt(Instant.now());
                 repository.save(event);
@@ -73,12 +77,14 @@ public class OutboxPublisher {
                 log.error("Failed to publish outbox event with id = {}",
                         event.getId(),
                         e);
+                return;
             }
         }
     }
 
     private String getPayload(OutboxEvent event) {
-        if (OutboxEvent.USER_REGISTERED.equals(event.getEventType()) || "USER_PROFILE_BACKFILLED".equals(event.getEventType())) {
+        if (OutboxEvent.USER_REGISTERED.equals(event.getEventType()) || "USER_PROFILE_BACKFILLED".equals(event.getEventType())
+                || "USER_USERNAME_BACKFILLED".equals(event.getEventType())) {
             UserRegisteredEvent profile = objectMapper.readValue(event.getPayload(), UserRegisteredEvent.class);
             return objectMapper.writeValueAsString(profile.withEventId(event.getId()));
         }

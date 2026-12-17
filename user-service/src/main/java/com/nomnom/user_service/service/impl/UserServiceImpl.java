@@ -13,7 +13,6 @@ import com.nomnom.user_service.entity.UserEntity;
 import com.nomnom.user_service.exception.PrivateProfileException;
 import com.nomnom.user_service.exception.SubscriptionExistsException;
 import com.nomnom.user_service.exception.SubscriptionNotFoundException;
-import com.nomnom.user_service.exception.UsernameTakenException;
 import com.nomnom.user_service.mapper.RequestEditUserProfileDto;
 import com.nomnom.user_service.mapper.ResponseUserProfileDto;
 import com.nomnom.user_service.mapper.UserMapper;
@@ -33,7 +32,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -72,13 +70,8 @@ public class UserServiceImpl implements UserService {
         UserEntity user = userRepository.findById(userId)
             .orElseThrow(() -> new UserNotFoundException("User with id = " + userId + " not found"));
 
-        if (user.getLoginName() != null && edit.username() != null && !user.getLoginName().equals(edit.username())) {
-            throw new AccessDeniedException("Use the authorization profile endpoint to edit the login name");
-        }
-        boolean usernameChanged = user.getLoginName() == null && edit.username() != null
-                && !user.getUsername().equals(edit.username());
-        if (usernameChanged && userRepository.existsByUsername(edit.username())) {
-            throw new UsernameTakenException("Username " + edit.username() + " has already taken by someone");
+        if (edit.username() != null && !user.getUsername().equals(edit.username())) {
+            throw new AccessDeniedException("Use the authorization profile endpoint to edit the username");
         }
 
         if (!haveAllPermission && edit.role() != null && !user.getEffectiveRole().equals(edit.role())) {
@@ -96,8 +89,7 @@ public class UserServiceImpl implements UserService {
         UserEntity editedUser = UserEntity
                 .builder()
                 .id(user.getId())
-                .username(usernameChanged ? edit.username() : user.getUsername())
-                .loginName(user.getLoginName())
+                .username(user.getUsername())
                 .mail(user.getMail())
                 .profileEventId(user.getProfileEventId())
                 .role(user.getRole())
@@ -108,16 +100,8 @@ public class UserServiceImpl implements UserService {
                 .subscriptionsCount(user.getSubscriptionsCount())
                 .build();
 
-        UserEntity saved = usernameChanged ? userRepository.saveAndFlush(editedUser) : userRepository.save(editedUser);
-        if (usernameChanged) {
-            enqueueUserSearchChange(userId, edit.username(), editedUser.isBanned());
-        }
+        UserEntity saved = userRepository.save(editedUser);
         return userMapper.toUserProfileDto(saved);
-    }
-
-    @Override
-    public List<ResponseUserProfileDto> getAllProfiles() { //Удалить потом
-        return userRepository.findAll().stream().map(userMapper::toUserProfileDto).toList();
     }
 
     @Override
@@ -218,14 +202,17 @@ public class UserServiceImpl implements UserService {
         if (removedUserRepository.existsById(event.id())) {
             return;
         }
-        if (userRepository.existsById(event.id())) {
-            if (event.eventId() != null && event.mail() != null) {
-                UserEntity user = userRepository.findById(event.id()).orElseThrow();
-                if (user.getProfileEventId() == null || user.getProfileEventId() < event.eventId()) {
-                    user.setLoginName(event.username());
-                    user.setMail(event.mail());
-                    user.setProfileEventId(event.eventId());
-                    enqueueUserSearchChange(user.getId(), user.getProfileUsername(), user.isBanned());
+        UserEntity existing = userRepository.findProfileIncludingRemoved(event.id()).orElse(null);
+        if (existing != null) {
+            if (event.eventId() != null
+                    && (existing.getProfileEventId() == null || existing.getProfileEventId() < event.eventId())) {
+                existing.setUsername(event.username());
+                if (event.mail() != null) {
+                    existing.setMail(event.mail());
+                }
+                existing.setProfileEventId(event.eventId());
+                if (existing.getWillRemovedAt() == null) {
+                    enqueueUserSearchChange(existing.getId(), existing.getUsername(), existing.isBanned());
                 }
             }
             return;
@@ -233,9 +220,7 @@ public class UserServiceImpl implements UserService {
         UserEntity user = UserEntity
                 .builder()
                 .id(event.id())
-                .username(event.mail() != null && userRepository.existsByUsername(event.username())
-                        ? UUID.randomUUID().toString() : event.username())
-                .loginName(event.mail() == null ? null : event.username())
+                .username(event.username())
                 .mail(event.mail())
                 .profileEventId(event.eventId())
                 .role(event.role())
@@ -279,7 +264,7 @@ public class UserServiceImpl implements UserService {
             subscribeRepository.restoreEligibleSubscriptions(userId).forEach(change ->
                     enqueueSubscriberMilestones(change.getUserId(), change.getPreviousCount(), change.getCurrentCount()));
             userRepository.findById(userId).ifPresent(user ->
-                    enqueueUserSearchChange(user.getId(), user.getProfileUsername(), user.isBanned()));
+                    enqueueUserSearchChange(user.getId(), user.getUsername(), user.isBanned()));
         }
     }
 
@@ -309,7 +294,7 @@ public class UserServiceImpl implements UserService {
         userRepository.lockUser(event.userId());
         if (userRepository.applyModeration(event.userId(), event.banned(), event.eventId()) != 0) {
             userRepository.findById(event.userId()).ifPresent(user ->
-                    enqueueUserSearchChange(user.getId(), user.getProfileUsername(), user.isBanned()));
+                    enqueueUserSearchChange(user.getId(), user.getUsername(), user.isBanned()));
         }
     }
 }

@@ -1,0 +1,33 @@
+spring:
+  application:
+    name: view-history-service
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5442/view_history_db}
+    username: ${DATABASE_USER:postgres}
+    password: ${DATABASE_PASSWORD:postgres}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: view-history-service
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    listener:
+      ack-mode: record
+
+app:
+  kafka:
+    topics:
+      recipe-viewed: recipe-viewed-topic
+
+grpc:
+  client:
+    recipe-service:
+      address: 'dns:///${RECIPE_GRPC_HOST:localhost}:${RECIPE_GRPC_PORT:9091}'
+      negotiation-type: PLAINTEXT
+
+server:
+  port: 8093

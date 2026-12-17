@@ -1,0 +1,38 @@
+spring:
+  application:
+    name: favorite-service
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    username: ${DATABASE_USER:postgres}
+    password: ${DATABASE_PASSWORD:postgres}
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5440/favorite_db}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  kafka:
+    consumer:
+      group-id: favorite-service
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: record
+
+app:
+  kafka:
+    topics:
+      recipe-removed: recipe-removed-topic
+      recipe-restored: recipe-restored-topic
+      user-removed: user-removed-topic
+      user-restored: user-restored-topic
+
+grpc:
+  client:
+    recipe-service:
+      address: '${RECIPE_GRPC_ADDRESS:dns:///localhost:9091}'
+      negotiation-type: PLAINTEXT
+
+server:
+  port: 8083

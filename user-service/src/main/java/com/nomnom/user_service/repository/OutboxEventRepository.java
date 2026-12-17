@@ -29,13 +29,13 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
     @Transactional
     @NativeQuery("""
             WITH active_users AS MATERIALIZED (
-                SELECT u.id, COALESCE(u.login_name, u.username) AS username, u.banned FROM users u
+                SELECT u.id, u.username, u.banned FROM users u
                 WHERE u.will_removed_at IS NULL
-                  AND NOT EXISTS (SELECT 1 FROM outbox_events e WHERE e.milestone_key = 'search:visibility:' || u.id)
+                  AND NOT EXISTS (SELECT 1 FROM outbox_events e WHERE e.milestone_key = 'search:username:' || u.id)
                 ORDER BY u.id FOR UPDATE
             )
             INSERT INTO outbox_events (aggregate_type, aggregate_id, event_type, milestone_key, search_username, search_banned, created_at)
-            SELECT 'USER', id, 'USER_SEARCH_CHANGED', 'search:visibility:' || id, username, banned, CURRENT_TIMESTAMP
+            SELECT 'USER', id, 'USER_SEARCH_CHANGED', 'search:username:' || id, username, banned, CURRENT_TIMESTAMP
             FROM active_users
             ON CONFLICT (milestone_key) DO NOTHING
             """)

@@ -1,0 +1,77 @@
+server:
+  port: 8094
+
+jwt:
+  secret: ${JWT_SECRET:ne_zabut_pomenyat_kluch_na_etoy_programme}
+  expiration: 86400000
+
+spring:
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            - id: authorization-service
+              uri: ${AUTH_SERVICE_URL:http://localhost:8080}
+              predicates:
+                - Path=/auth/**
+
+            - id: comment-service
+              uri: ${COMMENT_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/comments/**
+
+            - id: complaint-service
+              uri: ${COMPLAINT_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/complaints/**
+
+            - id: favorite-service
+              uri: ${FAVORITE_SERVICE_URL:http://localhost:8083}
+              predicates:
+                - Path=/favorites/**
+
+            - id: ingredient-service
+              uri: ${INGREDIENT_SERVICE_URL:http://localhost:8084}
+              predicates:
+                - Path=/ingredients/**
+
+            - id: notification-service
+              uri: ${NOTIFICATION_SERVICE_URL:http://localhost:8086}
+              predicates:
+                - Path=/notifications/**
+
+            - id: proposal-service
+              uri: ${PROPOSAL_SERVICE_URL:http://localhost:8087}
+              predicates:
+                - Path=/proposals/**
+
+            - id: reaction-service
+              uri: ${REACTION_SERVICE_URL:http://localhost:8088}
+              predicates:
+                - Path=/reactions/**
+
+            - id: recipe-service
+              uri: ${RECIPE_SERVICE_URL:http://localhost:8089}
+              predicates:
+                - Path=/recipes/**
+
+            - id: recommendation-service
+              uri: ${RECOMMENDATION_SERVICE_URL:http://localhost:8090}
+              predicates:
+                - Path=/recommendations/**
+
+            - id: search-service
+              uri: ${SEARCH_SERVICE_URL:http://localhost:8091}
+              predicates:
+                - Path=/search/**
+
+            - id: user-service
+              uri: ${USER_SERVICE_URL:http://localhost:8092}
+              predicates:
+                - Path=/users/**
+
+            - id: view-history-service
+              uri: ${VIEW_HISTORY_SERVICE_URL:http://localhost:8093}
+              predicates:
+                - Path=/view-history/**

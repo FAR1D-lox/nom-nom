@@ -1,6 +1,7 @@
 package com.nomnom.user_service;
 
 import com.nomnom.user_service.repository.RemovedUserRepository;
+import com.nomnom.user_service.entity.OutboxEvent;
 import com.nomnom.user_service.repository.OutboxEventRepository;
 import com.nomnom.UserRegisteredEvent;
 import com.nomnom.UserRole;
@@ -9,7 +10,6 @@ import com.nomnom.user_service.entity.UserEntity;
 import com.nomnom.user_service.exception.PrivateProfileException;
 import com.nomnom.user_service.exception.SubscriptionExistsException;
 import com.nomnom.user_service.exception.SubscriptionNotFoundException;
-import com.nomnom.user_service.exception.UsernameTakenException;
 import com.nomnom.user_service.mapper.RequestEditUserProfileDto;
 import com.nomnom.user_service.mapper.ResponseUserProfileDto;
 import com.nomnom.user_service.mapper.UserMapper;
@@ -107,19 +107,17 @@ public class UserServiceTest {
     }
 
     @Test
-    void editProfile_ShouldThrowUsernameTakenException_WhenUsernameChangedToExists() {
+    void editProfile_ShouldRejectUsernameChangeOutsideAuthorization() {
         RequestEditUserProfileDto editProfileDto = new RequestEditUserProfileDto("TakenName", UserRole.DEFAULT, SubscribeVision.VISIBLE);
         when(userRepository.findById(1L)).thenReturn(Optional.of(user1));
-        when(userRepository.existsByUsername("TakenName")).thenReturn(true);
 
-        assertThrows(UsernameTakenException.class, () -> userService.editProfile(1L, editProfileDto, false));
-        verify(userRepository).existsByUsername("TakenName");
+        assertThrows(AccessDeniedException.class, () -> userService.editProfile(1L, editProfileDto, false));
         verifyNoInteractions(userMapper);
     }
 
     @Test
     void editProfile_ShouldThrowAccessDeniedException_WhenUserTriesToChangeRoleWithoutAllPermission() {
-        RequestEditUserProfileDto editProfileDto = new RequestEditUserProfileDto("NewName", UserRole.ADMIN, SubscribeVision.VISIBLE);
+        RequestEditUserProfileDto editProfileDto = new RequestEditUserProfileDto("user1", UserRole.ADMIN, SubscribeVision.VISIBLE);
         when(userRepository.findById(1L)).thenReturn(Optional.of(user1));
 
         assertThrows(AccessDeniedException.class, () -> userService.editProfile(1L, editProfileDto, false));
@@ -127,14 +125,13 @@ public class UserServiceTest {
 
     @Test
     void editProfile_ShouldUpdateProfile_WhenSelfEditSuccess() {
-        RequestEditUserProfileDto editProfileDto = new RequestEditUserProfileDto("NewName", UserRole.DEFAULT, SubscribeVision.INVISIBLE);
+        RequestEditUserProfileDto editProfileDto = new RequestEditUserProfileDto("user1", UserRole.DEFAULT, SubscribeVision.INVISIBLE);
         when(userRepository.findById(1L)).thenReturn(Optional.of(user1));
-        when(userRepository.existsByUsername("NewName")).thenReturn(false);
-        when(userRepository.saveAndFlush(any(UserEntity.class))).thenReturn(user1);
+        when(userRepository.save(any(UserEntity.class))).thenReturn(user1);
         when(userMapper.toUserProfileDto(user1)).thenReturn(profileDto);
 
         assertNotNull(userService.editProfile(1L, editProfileDto, false));
-        verify(userRepository).saveAndFlush(any(UserEntity.class));
+        verify(userRepository).save(any(UserEntity.class));
 
     }
 
@@ -151,7 +148,6 @@ public class UserServiceTest {
         ResponseUserProfileDto result = userService.editProfile(1L, editDto, true);
 
         assertNotNull(result);
-        verify(userRepository, never()).existsByUsername(any());
         verify(userRepository).save(any(UserEntity.class));
     }
 
@@ -165,16 +161,15 @@ public class UserServiceTest {
 
     @Test
     void editProfile_WhenAdminEditsProfileWithoutChangingVision_ShouldSuccess() {
-        RequestEditUserProfileDto editDto = new RequestEditUserProfileDto("NewName", UserRole.ADMIN, SubscribeVision.VISIBLE);
+        RequestEditUserProfileDto editDto = new RequestEditUserProfileDto("user1", UserRole.ADMIN, SubscribeVision.VISIBLE);
         when(userRepository.findById(1L)).thenReturn(Optional.of(user1)); // у user1 видимость VISIBLE
-        when(userRepository.existsByUsername("NewName")).thenReturn(false);
-        when(userRepository.saveAndFlush(any())).thenReturn(user1);
+        when(userRepository.save(any())).thenReturn(user1);
         when(userMapper.toUserProfileDto(any())).thenReturn(profileDto);
 
         ResponseUserProfileDto result = userService.editProfile(1L, editDto, true);
 
         assertNotNull(result);
-        verify(userRepository).saveAndFlush(any());
+        verify(userRepository).save(any());
     }
 
     @Test
@@ -373,11 +368,23 @@ public class UserServiceTest {
 
     @Test
     void createUserProfile_ShouldIgnoreDuplicateRegistration() {
-        when(userRepository.existsById(10L)).thenReturn(true);
+        when(userRepository.findProfileIncludingRemoved(10L)).thenReturn(Optional.of(user1));
 
         userService.createUserProfile(new UserRegisteredEvent(10L, "NewUser", UserRole.DEFAULT));
 
         verify(userRepository, never()).save(any(UserEntity.class));
+    }
+
+    @Test
+    void createUserProfile_ShouldApplyNewerUsernameAndIgnoreStaleEvents() {
+        when(userRepository.findProfileIncludingRemoved(1L)).thenReturn(Optional.of(user1));
+
+        userService.createUserProfile(new UserRegisteredEvent(1L, "new_name", UserRole.DEFAULT, "test@example.com", 12L));
+        userService.createUserProfile(new UserRegisteredEvent(1L, "old_name", UserRole.DEFAULT, "test@example.com", 11L));
+
+        assertEquals("new_name", user1.getUsername());
+        assertEquals(12L, user1.getProfileEventId());
+        verify(outboxEventRepository).save(any(OutboxEvent.class));
     }
 
     @Test
