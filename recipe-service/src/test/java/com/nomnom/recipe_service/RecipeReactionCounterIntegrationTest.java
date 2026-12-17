@@ -8,6 +8,7 @@ import java.time.temporal.ChronoUnit;
 import com.nomnom.recipe_service.service.LifecycleEventService;
 import com.nomnom.ReactionChangedEvent;
 import com.nomnom.ReactionType;
+import com.nomnom.recipe_service.entity.OutboxEvent;
 import com.nomnom.recipe_service.entity.RecipeEntity;
 import com.nomnom.recipe_service.kafka.RecipeKafkaListener;
 import com.nomnom.recipe_service.mapper.RecipeMapperImpl;
@@ -28,6 +29,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -93,6 +96,28 @@ class RecipeReactionCounterIntegrationTest {
     private ObjectMapper objectMapper;
     @Autowired
     private EntityManager entityManager;
+
+    @Test
+    void recordsAViewInTheOutboxOnlyForTheAuthenticatedReader() {
+        Long recipeId = createTarget();
+        recipes.getRecipe(recipeId);
+        var context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
+                Long.toString(OTHER_USER_ID), null, List.of()));
+        try {
+            SecurityContextHolder.setContext(context);
+            recipes.getRecipe(recipeId);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+
+        List<Long> viewers = entityManager.createQuery("""
+                select event.viewerId from OutboxEvent event
+                where event.aggregateId = :recipeId and event.eventType = :type
+                """, Long.class).setParameter("recipeId", recipeId)
+                .setParameter("type", OutboxEvent.RECIPE_VIEWED).getResultList();
+        assertEquals(List.of(OTHER_USER_ID), viewers);
+    }
 
     @Test
     void updatesCountersOnAddReplacementAndRemovalAndIgnoresRepeatedEvents() {

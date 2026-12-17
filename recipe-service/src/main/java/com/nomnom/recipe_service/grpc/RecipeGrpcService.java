@@ -3,11 +3,13 @@ package com.nomnom.recipe_service.grpc;
 import com.nomnom.ingredient.grpc.IngredientInfo;
 import com.nomnom.recipe.grpc.GetRecipesByIdsRequest;
 import com.nomnom.recipe.grpc.GetRecipesByIdsResponse;
+import com.nomnom.recipe.grpc.GetRecipeSummariesResponse;
 import com.nomnom.recipe.grpc.RecipeCard;
 import com.nomnom.recipe.grpc.RecipeIngredient;
 import com.nomnom.recipe.grpc.RecipePreview;
 import com.nomnom.recipe.grpc.RecipePreviewRequest;
 import com.nomnom.recipe.grpc.RecipeServiceGrpc;
+import com.nomnom.recipe.grpc.RecipeSummary;
 import com.nomnom.recipe.grpc.RecipeUnitOfAccount;
 import com.nomnom.recipe_service.entity.RecipeEntity;
 import com.nomnom.recipe_service.entity.RecipeIngredientEntity;
@@ -25,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @GrpcService
@@ -57,6 +60,40 @@ public class RecipeGrpcService extends RecipeServiceGrpc.RecipeServiceImplBase {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public void getRecipesForIndex(GetRecipesByIdsRequest request, StreamObserver<GetRecipesByIdsResponse> observer) {
         respond(request, observer, false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void getRecipeSummaries(GetRecipesByIdsRequest request, StreamObserver<GetRecipeSummariesResponse> observer) {
+        if (request.getRecipeIdsCount() > 100) {
+            observer.onError(Status.INVALID_ARGUMENT.withDescription("At most 100 recipe IDs are supported")
+                    .asRuntimeException());
+            return;
+        }
+        GetRecipeSummariesResponse.Builder response = GetRecipeSummariesResponse.newBuilder();
+        if (request.getRecipeIdsCount() != 0) {
+            repository.findAllByIdInAndStatus(request.getRecipeIdsList(), RecipeStatus.ALLOWED)
+                    .stream().map(this::toSummary).forEach(response::addRecipes);
+        }
+        observer.onNext(response.build());
+        observer.onCompleted();
+    }
+
+    private RecipeSummary toSummary(RecipeEntity recipe) {
+        RecipeSummary.Builder summary = RecipeSummary.newBuilder()
+                .setRecipeId(recipe.getId()).setCreatorId(recipe.getCreatorId())
+                .setTitle(recipe.getTitle()).setCreatedAt(recipe.getCreatedAt().toString())
+                .addAllDishTypes(enumNames(recipe.getDishTypes()))
+                .addAllDietTypes(enumNames(recipe.getDietTypes()))
+                .addAllDishTastes(enumNames(recipe.getDishTastes()));
+        if (recipe.getPreviewUrl() != null) {
+            summary.setPreviewUrl(recipe.getPreviewUrl());
+        }
+        return summary.build();
+    }
+
+    private List<String> enumNames(Set<? extends Enum<?>> values) {
+        return values == null ? List.of() : values.stream().map(Enum::name).toList();
     }
 
     private void respond(GetRecipesByIdsRequest request, StreamObserver<GetRecipesByIdsResponse> observer,

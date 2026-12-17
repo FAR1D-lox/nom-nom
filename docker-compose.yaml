@@ -488,6 +488,25 @@ services:
 #      - app-network
 
 
+  recommendation-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    ports:
+      - "5444:5432"
+    volumes:
+      - recommendation-db-data:/var/lib/postgresql/data
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: recommendation_db
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d recommendation_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app-network
+
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:8.19.0
     environment:
@@ -531,6 +550,7 @@ services:
       - app-network
 
 volumes:
+  recommendation-db-data:
   search-index-data:
   auth-db-data:
   user-db-data:
