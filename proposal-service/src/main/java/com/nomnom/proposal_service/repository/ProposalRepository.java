@@ -12,10 +12,10 @@ public interface ProposalRepository extends JpaRepository<ProposalEntity, Long> 
 
     List<ProposalEntity> findAllByOrderByIdAsc(Pageable pageable);
 
-    List<ProposalEntity> findByIdLessThanOrderByIdAsc(Long cursor, Pageable pageable);
+    List<ProposalEntity> findByIdGreaterThanOrderByIdAsc(Long cursor, Pageable pageable);
 
     List<ProposalEntity> findByStatusInOrderByIdAsc(Set<ProposalStatus> statuses, Pageable pageable);
 
-    List<ProposalEntity> findByStatusInAndIdLessThanOrderByIdAsc(
+    List<ProposalEntity> findByStatusInAndIdGreaterThanOrderByIdAsc(
             Set<ProposalStatus> statuses, Long cursor, Pageable pageable);
 }

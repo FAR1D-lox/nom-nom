@@ -3,8 +3,10 @@ package com.nomnom.authorization_service.controller;
 import org.springframework.http.MediaType;
 import com.nomnom.authorization_service.service.UserModerationService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -15,19 +17,24 @@ public class UserModerationController {
     private final UserModerationService service;
 
     @GetMapping(value = "/session/role", produces = MediaType.TEXT_PLAIN_VALUE)
-    public String currentRole(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
-        return service.currentRole(authorization).name();
+    public String currentRole(@AuthenticationPrincipal UserDetails userDetails) {
+        Long userId = Long.parseLong(userDetails.getUsername());
+        return service.currentRole(userId).name();
     }
 
     @PatchMapping("/moderation/{userId}/ban")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void ban(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization, @PathVariable Long userId) {
-        service.setBanned(authorization, userId, true);
+    @PreAuthorize("hasAnyRole('ADMIN', 'MODERATOR')")
+    public ResponseEntity<Void> ban(@AuthenticationPrincipal UserDetails userDetails, @PathVariable("userId") Long targetUserId) {
+        Long userId = Long.parseLong(userDetails.getUsername());
+        service.setBanned(userId, targetUserId, true);
+        return ResponseEntity.noContent().build();
     }
 
     @PatchMapping("/moderation/{userId}/unban")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void unban(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization, @PathVariable Long userId) {
-        service.setBanned(authorization, userId, false);
+    @PreAuthorize("hasAnyRole('ADMIN', 'MODERATOR')")
+    public ResponseEntity<Void> unban(@AuthenticationPrincipal UserDetails userDetails, @PathVariable("userId") Long targetUserId) {
+        Long userId = Long.parseLong(userDetails.getUsername());
+        service.setBanned(userId, targetUserId, false);
+        return ResponseEntity.noContent().build();
     }
 }

@@ -5,6 +5,7 @@ import com.nomnom.SoftDeleteSettings;
 import com.nomnom.UserRegisteredEvent;
 import com.nomnom.UserRole;
 import com.nomnom.authorization_service.dto.LoginRequest;
+import com.nomnom.authorization_service.dto.EditIdentityRequest;
 import com.nomnom.authorization_service.dto.LoginResponse;
 import com.nomnom.authorization_service.dto.RegisterRequest;
 import com.nomnom.authorization_service.entity.AuthorizationEntity;
@@ -12,6 +13,8 @@ import com.nomnom.authorization_service.entity.OutboxEvent;
 import com.nomnom.authorization_service.exception.EntityAlreadyExistsException;
 import com.nomnom.authorization_service.repository.AuthorizationRepository;
 import com.nomnom.authorization_service.repository.OutboxEventRepository;
+import com.nomnom.authorization_service.repository.RecoveryChallengeRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import com.nomnom.authorization_service.service.AuthorizationService;
 import com.nomnom.authorization_service.exception.UserNotFoundException;
 import com.nomnom.authorization_service.exception.WrongPasswordException;
@@ -34,9 +37,33 @@ public class AuthorizationServiceImpl implements AuthorizationService {
     private final PasswordEncoder encoder;
     private final ObjectMapper objectMapper;
     private final OutboxEventRepository outboxEventRepository;
+    private final RecoveryChallengeRepository recoveryChallengeRepository;
 
     @Transactional
     public LoginResponse register(RegisterRequest request) {
+        authorizationRepository.claimAccountSetup();
+        AuthorizationEntity user = createAccount(request, UserRole.DEFAULT);
+        return new LoginResponse(jwtService.generateToken(user.getId(), user.getRole().name()));
+    }
+
+    @Transactional
+    public Long createModerator(Long actorId, RegisterRequest request) {
+        AuthorizationEntity actor = authorizationRepository.findActiveForUpdate(actorId)
+                .orElseThrow(() -> new AccessDeniedException("Administrator access is required"));
+        if (actor.isBanned() || actor.getRole() != UserRole.ADMIN) {
+            throw new AccessDeniedException("Administrator access is required");
+        }
+        return createAccount(request, UserRole.MODERATOR).getId();
+    }
+
+    @Transactional
+    public void bootstrapAdmin(RegisterRequest request) {
+        if (authorizationRepository.claimAccountSetup() == 1 && !authorizationRepository.hasAccounts()) {
+            createAccount(request, UserRole.ADMIN);
+        }
+    }
+
+    private AuthorizationEntity createAccount(RegisterRequest request, UserRole role) {
         if (authorizationRepository.existsIncludingRemoved(request.username(), request.mail())) {
             throw new EntityAlreadyExistsException("User with username " + request.username() +
                     " or with mail " + request.mail() + " already exists");
@@ -46,40 +73,59 @@ public class AuthorizationServiceImpl implements AuthorizationService {
                 .builder()
                 .username(request.username())
                 .mail(request.mail())
-                .role(request.role())
+                .role(role)
                 .passwordHash(encoder.encode(request.password())).build();
         AuthorizationEntity savedUser = authorizationRepository.save(user);
 
+        enqueueProfileChange(savedUser);
+        return savedUser;
+    }
+
+    @Override
+    @Transactional
+    public AuthorizationEntity editIdentity(Long userId, EditIdentityRequest request) {
+        AuthorizationEntity account = authorizationRepository.findActiveForUpdate(userId)
+                .orElseThrow(() -> new UserNotFoundException("Account is unavailable"));
+        if (authorizationRepository.existsForOtherAccount(userId, request.username(), request.mail())) {
+            throw new EntityAlreadyExistsException("Username or email is already in use");
+        }
+        if (!account.getMail().equals(request.mail())) {
+            recoveryChallengeRepository.deleteById(userId);
+        }
+        account.setUsername(request.username());
+        account.setMail(request.mail());
+        try {
+            authorizationRepository.flush();
+        } catch (DataIntegrityViolationException exception) {
+            throw new EntityAlreadyExistsException("Username or email is already in use");
+        }
+        enqueueProfileChange(account);
+        return account;
+    }
+
+    private void enqueueProfileChange(AuthorizationEntity account) {
         UserRegisteredEvent event = new UserRegisteredEvent(
-                savedUser.getId(),
-                savedUser.getUsername(),
-                savedUser.getRole());
+                account.getId(), account.getUsername(), account.getRole(), account.getMail(), null);
 
         OutboxEvent outboxEvent = new OutboxEvent();
         outboxEvent.setAggregateType(OutboxEvent.AGGREGATE_TYPE);
-        outboxEvent.setAggregateId(savedUser.getId());
+        outboxEvent.setAggregateId(account.getId());
         outboxEvent.setEventType(OutboxEvent.USER_REGISTERED);
         outboxEvent.setPayload(objectMapper.writeValueAsString(event));
 
         outboxEventRepository.save(outboxEvent);
-
-        String token = jwtService.generateToken(user.getId(), user.getRole().name());
-        return new LoginResponse(token);
     }
 
     public LoginResponse login(LoginRequest request) {
         AuthorizationEntity user = authorizationRepository.findByUsername(request.username())
-                .orElseThrow(() -> new UserNotFoundException("User not found with username: " + request.username()));
+                .orElseThrow(() -> new WrongPasswordException("Invalid username or password"));
 
         if (!encoder.matches(request.password(), user.getPasswordHash())) {
-            throw new WrongPasswordException("Wrong password");
+            throw new WrongPasswordException("Invalid username or password");
         }
 
-        if (user.isBanned() || user.getRole() == UserRole.BANNED) {
-            throw new AccessDeniedException("Account is banned");
-        }
-
-        String token = jwtService.generateToken(user.getId(), user.getRole().name());
+        UserRole role = user.isBanned() ? UserRole.BANNED : user.getRole();
+        String token = jwtService.generateToken(user.getId(), role.name());
         return new LoginResponse(token);
     }
 

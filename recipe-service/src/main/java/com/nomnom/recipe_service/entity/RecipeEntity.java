@@ -92,6 +92,12 @@ public class RecipeEntity {
     @Column(name = "preview_url")
     private String previewUrl;
 
+    @Column(name = "preview_object_key")
+    private String previewObjectKey;
+
+    @Column(name = "video_object_key")
+    private String videoObjectKey;
+
     @Column(name = "will_removed_at", updatable = false)
     private Instant willRemovedAt;
 

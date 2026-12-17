@@ -31,7 +31,8 @@ public class JwtAuthGatewayFilter implements GlobalFilter, Ordered {
     private String authServiceUrl;
 
     private static final List<String> AUTH = List.of(
-            "/auth/register", "/auth/login", "/auth/recovery/code", "/auth/recovery/confirm"
+            "/auth/register", "/auth/login", "/auth/recovery/code", "/auth/recovery/confirm",
+            "/auth/recovery/password/code", "/auth/recovery/password/confirm"
     );
 
     private static final List<String> PUBLIC = List.of(
@@ -45,7 +46,7 @@ public class JwtAuthGatewayFilter implements GlobalFilter, Ordered {
         String path = exchange.getRequest().getURI().getPath();
 
         // 1) публичные отправляем в auth сервис
-        if (AUTH.stream().anyMatch(path::startsWith)) {
+        if (AUTH.contains(path)) {
             log.info("Navigate to authentication service");
             return chain.filter(exchange);
         }
@@ -80,7 +81,7 @@ public class JwtAuthGatewayFilter implements GlobalFilter, Ordered {
                         reject(exchange, exception.getStatusCode().is4xxClientError()
                                 ? HttpStatus.UNAUTHORIZED : HttpStatus.SERVICE_UNAVAILABLE).then(Mono.empty()))
                 .onErrorResume(exception -> reject(exchange, HttpStatus.SERVICE_UNAVAILABLE).then(Mono.empty()))
-                .flatMap(role -> "BANNED".equals(role) || "REMOVED".equals(role)
+                .flatMap(role -> "REMOVED".equals(role)
                         ? reject(exchange, HttpStatus.FORBIDDEN)
                         : chain.filter(withHeaders(exchange, userId, role)));
     }

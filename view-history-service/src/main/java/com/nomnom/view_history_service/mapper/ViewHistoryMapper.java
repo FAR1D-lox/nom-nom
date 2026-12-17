@@ -7,7 +7,9 @@ import org.mapstruct.Mapping;
 @Mapper(componentModel = "spring")
 public interface ViewHistoryMapper {
 
-    @Mapping(target = "id", source = "eventId")
-    @Mapping(target = "recipeId", source = "id.recipeId")
-    ResponseViewHistoryDto toResponseDto(ViewRow row);
+    @Mapping(target = "id", source = "row.eventId")
+    @Mapping(target = "recipeId", source = "row.id.recipeId")
+    @Mapping(target = "viewedAt", source = "row.viewedAt")
+    @Mapping(target = "title", source = "title")
+    ResponseViewHistoryDto toResponseDto(ViewRow row, String title);
 }

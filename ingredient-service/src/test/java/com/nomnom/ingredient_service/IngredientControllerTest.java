@@ -10,10 +10,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.http.MediaType;
+import org.springframework.http.HttpMethod;
+import org.springframework.mock.web.MockMultipartFile;
+import com.nomnom.ingredient_service.service.IngredientImageService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
 
@@ -29,8 +30,10 @@ public class IngredientControllerTest {
     @Autowired
     private MockMvc mockMvc;
 
-    @Autowired
-    private ObjectMapper objectMapper;
+    @MockitoBean
+    private IngredientImageService imageService;
+
+    private final MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", new byte[]{1});
 
     @MockitoBean
     private IngredientService ingredientService;
@@ -60,40 +63,38 @@ public class IngredientControllerTest {
 
     @Test
     void editIngredient_ShouldReturnIngredient_WhenAdmin() throws Exception {
-        RequestEditIngredientDto editDto = new RequestEditIngredientDto("ha", "hahaha", "https://");
+        RequestEditIngredientDto editDto = new RequestEditIngredientDto("ha", "hahaha", null);
         when(ingredientService.editIngredient(1L, editDto)).thenReturn(responseDto);
 
-        mockMvc.perform(patch("/ingredients/edit/1")
+        mockMvc.perform(multipart(HttpMethod.PATCH, "/ingredients/edit/1")
                 .header("X-User-Id", "1")
                 .header("X-User-Role", "ADMIN")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(editDto)))
+                .param("title", "ha").param("description", "hahaha"))
                 .andExpect(status().isOk());
         verify(ingredientService).editIngredient(1L, editDto);
     }
 
     @Test
     void editIngredient_ShouldReturnException_WhenNotAdmin() throws Exception {
-        RequestEditIngredientDto editDto = new RequestEditIngredientDto("ha", "hahaha", "https://");
+        RequestEditIngredientDto editDto = new RequestEditIngredientDto("ha", "hahaha", null);
 
-        mockMvc.perform(patch("/ingredients/edit/1")
+        mockMvc.perform(multipart(HttpMethod.PATCH, "/ingredients/edit/1")
                         .header("X-User-Id", "1")
                         .header("X-User-Role", "DEFAULT")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(editDto)))
+                        .param("title", "ha").param("description", "hahaha"))
                 .andExpect(status().isForbidden());
     }
 
     @Test
     void addIngredient_ShouldReturnIngredient_WhenAdmin() throws Exception {
         RequestAddIngredientDto addDto = new RequestAddIngredientDto("ha", "hahaha", "http://");
+        when(imageService.storeImage(file)).thenReturn(addDto.previewUrl());
         when(ingredientService.addIngredient(addDto)).thenReturn(responseDto);
 
-        mockMvc.perform(post("/ingredients/add")
+        mockMvc.perform(multipart("/ingredients/add").file(file)
                 .header("X-User-Id", "1")
                 .header("X-User-Role", "ADMIN")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(addDto)))
+                .param("title", "ha").param("description", "hahaha"))
                 .andExpect(status().isOk());
         verify(ingredientService).addIngredient(addDto);
     }
@@ -102,11 +103,10 @@ public class IngredientControllerTest {
     void addIngredient_ShouldReturnException_WhenNotAdmin() throws Exception {
         RequestAddIngredientDto addDto = new RequestAddIngredientDto("ha", "hahaha", "http://");
 
-        mockMvc.perform(post("/ingredients/add")
+        mockMvc.perform(multipart("/ingredients/add").file(file)
                         .header("X-User-Id", "1")
                         .header("X-User-Role", "DEFAULT")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(addDto)))
+                        .param("title", "ha").param("description", "hahaha"))
                 .andExpect(status().isForbidden());
     }
 

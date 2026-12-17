@@ -33,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -52,6 +53,15 @@ public class UserServiceImpl implements UserService {
         return userMapper.toUserProfileDto(user);
     }
 
+    @Override
+    public ResponseUserProfileDto getProfile(Long userId, Long viewerId, boolean canModerate) {
+        ResponseUserProfileDto profile = getProfile(userId);
+        if (profile.role() == UserRole.BANNED && !canModerate && !userId.equals(viewerId)) {
+            throw new UserNotFoundException("User with id = " + userId + " not found");
+        }
+        return profile;
+    }
+
     @Transactional
     @Override
     public ResponseUserProfileDto editProfile(
@@ -62,12 +72,16 @@ public class UserServiceImpl implements UserService {
         UserEntity user = userRepository.findById(userId)
             .orElseThrow(() -> new UserNotFoundException("User with id = " + userId + " not found"));
 
-        boolean usernameChanged = !user.getUsername().equals(edit.username());
+        if (user.getLoginName() != null && edit.username() != null && !user.getLoginName().equals(edit.username())) {
+            throw new AccessDeniedException("Use the authorization profile endpoint to edit the login name");
+        }
+        boolean usernameChanged = user.getLoginName() == null && edit.username() != null
+                && !user.getUsername().equals(edit.username());
         if (usernameChanged && userRepository.existsByUsername(edit.username())) {
             throw new UsernameTakenException("Username " + edit.username() + " has already taken by someone");
         }
 
-        if (!haveAllPermission && !user.getEffectiveRole().equals(edit.role())) {
+        if (!haveAllPermission && edit.role() != null && !user.getEffectiveRole().equals(edit.role())) {
             throw new AccessDeniedException("You cannot change your role");
         }
 
@@ -75,25 +89,28 @@ public class UserServiceImpl implements UserService {
                 && edit.role() != user.getEffectiveRole()) {
             throw new AccessDeniedException("Use account moderation to change this status");
         }
-        if (haveAllPermission && !user.getSubscribeVision().equals(edit.subscribeVision())) {
+        if (haveAllPermission && edit.subscribeVision() != null && !user.getSubscribeVision().equals(edit.subscribeVision())) {
             throw new AccessDeniedException("You cannot infringe upon a user's freedom");
         }
 
         UserEntity editedUser = UserEntity
                 .builder()
                 .id(user.getId())
-                .username(edit.username())
+                .username(usernameChanged ? edit.username() : user.getUsername())
+                .loginName(user.getLoginName())
+                .mail(user.getMail())
+                .profileEventId(user.getProfileEventId())
                 .role(user.getRole())
                 .banned(user.isBanned())
                 .moderationEventId(user.getModerationEventId())
                 .subscribersCount(user.getSubscribersCount())
-                .subscribeVision(edit.subscribeVision())
+                .subscribeVision(edit.subscribeVision() == null ? user.getSubscribeVision() : edit.subscribeVision())
                 .subscriptionsCount(user.getSubscriptionsCount())
                 .build();
 
         UserEntity saved = usernameChanged ? userRepository.saveAndFlush(editedUser) : userRepository.save(editedUser);
         if (usernameChanged) {
-            enqueueUserSearchChange(userId, editedUser.isBanned() ? null : edit.username());
+            enqueueUserSearchChange(userId, edit.username(), editedUser.isBanned());
         }
         return userMapper.toUserProfileDto(saved);
     }
@@ -113,7 +130,7 @@ public class UserServiceImpl implements UserService {
             throw new UserNotFoundException("User with id = " + userId + " not found");
         }
 
-        pageSize = pageSize != null ? pageSize : 50;
+        pageSize = pageSize != null ? pageSize : 100;
         pageNumber = pageNumber != null ? pageNumber : 0;
         Pageable pageable = Pageable.ofSize(pageSize).withPage(pageNumber);
 
@@ -198,13 +215,29 @@ public class UserServiceImpl implements UserService {
     @Transactional
     public void createUserProfile(UserRegisteredEvent event) {
         userRepository.lockUser(event.id());
-        if (removedUserRepository.existsById(event.id()) || userRepository.existsById(event.id())) {
+        if (removedUserRepository.existsById(event.id())) {
+            return;
+        }
+        if (userRepository.existsById(event.id())) {
+            if (event.eventId() != null && event.mail() != null) {
+                UserEntity user = userRepository.findById(event.id()).orElseThrow();
+                if (user.getProfileEventId() == null || user.getProfileEventId() < event.eventId()) {
+                    user.setLoginName(event.username());
+                    user.setMail(event.mail());
+                    user.setProfileEventId(event.eventId());
+                    enqueueUserSearchChange(user.getId(), user.getProfileUsername(), user.isBanned());
+                }
+            }
             return;
         }
         UserEntity user = UserEntity
                 .builder()
                 .id(event.id())
-                .username(event.username())
+                .username(event.mail() != null && userRepository.existsByUsername(event.username())
+                        ? UUID.randomUUID().toString() : event.username())
+                .loginName(event.mail() == null ? null : event.username())
+                .mail(event.mail())
+                .profileEventId(event.eventId())
                 .role(event.role())
                 .subscribeVision(SubscribeVision.VISIBLE)
                 .build();
@@ -245,7 +278,8 @@ public class UserServiceImpl implements UserService {
             removedUserRepository.deleteById(userId);
             subscribeRepository.restoreEligibleSubscriptions(userId).forEach(change ->
                     enqueueSubscriberMilestones(change.getUserId(), change.getPreviousCount(), change.getCurrentCount()));
-            enqueueUserSearchChange(userId, userRepository.findSearchableUsername(userId).orElse(null));
+            userRepository.findById(userId).ifPresent(user ->
+                    enqueueUserSearchChange(user.getId(), user.getProfileUsername(), user.isBanned()));
         }
     }
 
@@ -256,10 +290,15 @@ public class UserServiceImpl implements UserService {
     }
 
     private void enqueueUserSearchChange(Long userId, String username) {
+        enqueueUserSearchChange(userId, username, false);
+    }
+
+    private void enqueueUserSearchChange(Long userId, String username, boolean banned) {
         OutboxEvent event = new OutboxEvent();
         event.setAggregateId(userId);
         event.setAggregateType(OutboxEvent.AGGREGATE_TYPE);
         event.setEventType(OutboxEvent.USER_SEARCH_CHANGED);
+        event.setSearchBanned(banned);
         event.setSearchUsername(username);
         outboxEventRepository.save(event);
     }
@@ -269,7 +308,8 @@ public class UserServiceImpl implements UserService {
     public void applyModeration(UserModerationEvent event) {
         userRepository.lockUser(event.userId());
         if (userRepository.applyModeration(event.userId(), event.banned(), event.eventId()) != 0) {
-            enqueueUserSearchChange(event.userId(), userRepository.findSearchableUsername(event.userId()).orElse(null));
+            userRepository.findById(event.userId()).ifPresent(user ->
+                    enqueueUserSearchChange(user.getId(), user.getProfileUsername(), user.isBanned()));
         }
     }
 }

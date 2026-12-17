@@ -42,11 +42,11 @@ public class ProposalServiceImpl implements ProposalService {
         if (filter == null || filter.isEmpty()) {
             proposals = cursor == null
                     ? proposalRepository.findAllByOrderByIdAsc(page)
-                    : proposalRepository.findByIdLessThanOrderByIdAsc(cursor, page);
+                    : proposalRepository.findByIdGreaterThanOrderByIdAsc(cursor, page);
         } else {
             proposals = cursor == null
                     ? proposalRepository.findByStatusInOrderByIdAsc(filter, page)
-                    : proposalRepository.findByStatusInAndIdLessThanOrderByIdAsc(filter, cursor, page);
+                    : proposalRepository.findByStatusInAndIdGreaterThanOrderByIdAsc(filter, cursor, page);
         }
 
         return proposals.stream().map(proposalMapper::fromEntityToListResponseDto).toList();

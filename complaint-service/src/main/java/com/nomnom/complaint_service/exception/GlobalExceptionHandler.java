@@ -5,6 +5,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.client.RestClientException;
 
 import java.time.Instant;
 import java.util.Map;
@@ -20,6 +21,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({InvalidComplaintPageSizeException.class, InvalidComplaintException.class})
     public ResponseEntity<Map<String, Object>> handleBadRequest(RuntimeException ex) {
         return buildResponse(HttpStatus.BAD_REQUEST, ex.getMessage());
+    }
+
+    @ExceptionHandler(RestClientException.class)
+    public ResponseEntity<Map<String, Object>> handleTargetServiceUnavailable() {
+        return buildResponse(HttpStatus.SERVICE_UNAVAILABLE, "Could not check the complaint target");
     }
 
     @ExceptionHandler(AccessDeniedException.class)

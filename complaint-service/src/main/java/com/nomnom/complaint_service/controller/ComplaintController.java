@@ -5,6 +5,7 @@ import com.nomnom.complaint_service.mapper.RequestAddComplaintDto;
 import com.nomnom.complaint_service.mapper.ResponseComplaintDto;
 import com.nomnom.complaint_service.mapper.ResponseListComplaintDto;
 import com.nomnom.complaint_service.service.ComplaintService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -44,9 +45,9 @@ public class ComplaintController {
     }
 
     @PostMapping("/add")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("isAuthenticated() and !hasAnyRole('BANNED', 'REMOVED')")
     public ResponseComplaintDto addComplaint(
-            @RequestBody RequestAddComplaintDto addDto,
+            @Valid @RequestBody RequestAddComplaintDto addDto,
             @AuthenticationPrincipal UserDetails userDetails
     ) {
         log.info("Called 'addComplaint'");

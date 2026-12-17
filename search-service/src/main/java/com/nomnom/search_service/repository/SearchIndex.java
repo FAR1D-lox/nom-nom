@@ -18,6 +18,7 @@ public class SearchIndex {
 
     private static final Map<String, Object> RECIPE_FIELDS = Map.of(
             "id", Map.of("type", "long"),
+            "banned", Map.of("type", "boolean"),
             "title", Map.of("type", "search_as_you_type"),
             "ingredientIds", Map.of("type", "long"),
             "stockSearchable", Map.of("type", "boolean"),
@@ -27,7 +28,8 @@ public class SearchIndex {
     private static final Map<String, Object> USER_FIELDS = Map.of(
             "id", Map.of("type", "long"),
             "username", Map.of("type", "search_as_you_type"),
-            "visible", Map.of("type", "boolean"));
+            "visible", Map.of("type", "boolean"),
+            "banned", Map.of("type", "boolean"));
 
     private final RestClient elasticsearchRestClient;
     private final String recipes;
@@ -42,15 +44,27 @@ public class SearchIndex {
     }
 
     public List<Long> recipesByTitle(String title, int offset, int size) {
-        return recipeIds(textQuery("title", title), offset, size);
+        return recipesByTitle(title, offset, size, false);
+    }
+
+    public List<Long> recipesByTitle(String title, int offset, int size, boolean canModerate) {
+        return recipeIds(textQuery("title", title), offset, size, canModerate);
     }
 
     public List<Long> recipesByIngredients(List<Long> ingredientIds, int offset, int size) {
+        return recipesByIngredients(ingredientIds, offset, size, false);
+    }
+
+    public List<Long> recipesByIngredients(List<Long> ingredientIds, int offset, int size, boolean canModerate) {
         return recipeIds(Map.of("bool", Map.of("filter", ingredientIds.stream()
-                .map(ingredientId -> term("ingredientIds", ingredientId)).toList())), offset, size);
+                .map(ingredientId -> term("ingredientIds", ingredientId)).toList())), offset, size, canModerate);
     }
 
     public List<Long> recipesByStock(Map<String, Long> available, int offset, int size) {
+        return recipesByStock(available, offset, size, false);
+    }
+
+    public List<Long> recipesByStock(Map<String, Long> available, int offset, int size, boolean canModerate) {
         // Исключит рецепт, если в нём есть ингредиент, которого нет в запасах.
         List<Map<String, Object>> sufficient = available.entrySet().stream()
                 .map(entry -> Map.<String, Object>of("bool", Map.of("filter", List.of(
@@ -63,17 +77,25 @@ public class SearchIndex {
                         "bool", Map.of("should", sufficient, "minimum_should_match", 1))))));
         return recipeIds(Map.of("bool", Map.of(
                 "filter", term("stockSearchable", true),
-                "must_not", missing)), offset, size);
+                "must_not", missing)), offset, size, canModerate);
     }
 
     public List<ResponseSearchUserDto> usersByName(String name, int offset, int size) {
-        Map<String, Object> query = Map.of("bool", Map.of(
-                "must", textQuery("username", name),
-                "filter", term("visible", true)));
-        return search(users, query, offset, size, List.of("username")).stream()
-                .map(hit ->
-                        new ResponseSearchUserDto(id(hit),
-                        hit.path("_source").path("username").asString()))
+        return usersByName(name, offset, size, null, false);
+    }
+
+    public List<ResponseSearchUserDto> usersByName(String name, int offset, int size, Long userId, boolean canModerate) {
+        List<Map<String, Object>> filters = new ArrayList<>();
+        filters.add(term("visible", true));
+        if (!canModerate) {
+            Map<String, Object> notBanned = Map.of("bool", Map.of("must_not", term("banned", true)));
+            filters.add(userId == null ? notBanned : Map.of("bool", Map.of(
+                    "should", List.of(notBanned, term("id", userId)), "minimum_should_match", 1)));
+        }
+        Map<String, Object> query = Map.of("bool", Map.of("must", textQuery("username", name), "filter", filters));
+        return search(users, query, offset, size, List.of("username", "banned")).stream()
+                .map(hit -> new ResponseSearchUserDto(id(hit), hit.path("_source").path("username").asString(),
+                        hit.path("_source").path("banned").asBoolean(false) ? true : null))
                 .toList();
     }
 
@@ -93,10 +115,14 @@ public class SearchIndex {
     }
 
     public void indexUser(long id, String username, long eventId) {
+        indexUser(id, username, eventId, false);
+    }
+
+    public void indexUser(long id, String username, long eventId, boolean banned) {
         ensureIndex(users, USER_FIELDS);
         Map<String, Object> document = username == null
                 ? Map.of("id", id, "visible", false)
-                : Map.of("id", id, "visible", true, "username", username);
+                : Map.of("id", id, "visible", true, "username", username, "banned", banned);
         try {
             elasticsearchRestClient.put()
                     .uri("/{index}/_doc/{id}?version={version}&version_type=external_gte", users, id, eventId)
@@ -108,8 +134,10 @@ public class SearchIndex {
         }
     }
 
-    private List<Long> recipeIds(Map<String, Object> query, int offset, int size) {
-        return search(recipes, query, offset, size, false).stream().map(this::id).toList();
+    private List<Long> recipeIds(Map<String, Object> query, int offset, int size, boolean canModerate) {
+        Map<String, Object> visibleRecipes = canModerate ? query : Map.of("bool",
+                Map.of("must", query, "must_not", term("banned", true)));
+        return search(recipes, visibleRecipes, offset, size, false).stream().map(this::id).toList();
     }
 
     private List<JsonNode> search(String index, Map<String, Object> query, int offset, int size, Object source) {
@@ -161,7 +189,11 @@ public class SearchIndex {
             long id,
             String title,
             List<Long> ingredientIds,
-            boolean stockSearchable, List<Requirement> requirements) {
+            boolean stockSearchable, List<Requirement> requirements, boolean banned) {
+        public RecipeDocument(long id, String title, List<Long> ingredientIds,
+                              boolean stockSearchable, List<Requirement> requirements) {
+            this(id, title, ingredientIds, stockSearchable, requirements, false);
+        }
     }
 
     public record Requirement(

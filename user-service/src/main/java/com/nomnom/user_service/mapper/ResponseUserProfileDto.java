@@ -12,6 +12,12 @@ public record ResponseUserProfileDto(
         Instant createdAt,
         Long subscribersCount,
         Long subscriptionsCount,
-        SubscribeVision subscribeVision
+        SubscribeVision subscribeVision,
+        String mail
 ) {
+
+    public ResponseUserProfileDto(Long id, String username, UserRole role, Instant createdAt,
+                                  Long subscribersCount, Long subscriptionsCount, SubscribeVision subscribeVision) {
+        this(id, username, role, createdAt, subscribersCount, subscriptionsCount, subscribeVision, null);
+    }
 }

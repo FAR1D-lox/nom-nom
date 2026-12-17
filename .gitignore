@@ -46,3 +46,8 @@ replay_log*
 
 */src/main/resources/application.yaml
 .env
+/data/recipe-media/
+/recipe-service/data/recipe-media/
+
+/data/ingredient-images/
+/ingredient-service/data/ingredient-images/

@@ -66,7 +66,7 @@ public class IngredientServiceTest {
         editDto = new RequestEditIngredientDto(
                 "drugaya eda",
                 "net",
-                ""
+                "http://new-eda"
         );
         responseDto = new ResponseIngredientDto(
                 1L,

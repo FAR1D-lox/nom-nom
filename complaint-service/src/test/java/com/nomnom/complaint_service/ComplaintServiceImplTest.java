@@ -1,5 +1,6 @@
 package com.nomnom.complaint_service;
 
+import com.nomnom.complaint_service.client.ComplaintTargetClient;
 import com.nomnom.complaint_service.entity.ComplaintEntity;
 import com.nomnom.complaint_service.enums.ComplaintStatus;
 import com.nomnom.complaint_service.enums.ComplaintType;
@@ -60,11 +61,14 @@ class ComplaintServiceImplTest {
     @Mock
     private ComplaintGroup group;
 
+    @Mock
+    private ComplaintTargetClient complaintTargetClient;
+
     private ComplaintServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new ComplaintServiceImpl(repository, new ComplaintMapperImpl());
+        service = new ComplaintServiceImpl(repository, new ComplaintMapperImpl(), complaintTargetClient);
     }
 
     @Test
@@ -110,7 +114,7 @@ class ComplaintServiceImplTest {
         when(repository.findAllByComplainedIdAndTypeInOrderByIdAsc(TARGET_ID, RECIPE_TYPES))
                 .thenReturn(List.of(first, complaint(BAD_RECIPE, null), complaint(RECIPE_STOLEN, "Second report")));
 
-        assertEquals(new ResponseComplaintDto(TARGET_ID, BAD_RECIPE, List.of("First report", "Second report"), 3L),
+        assertEquals(new ResponseComplaintDto(TARGET_ID, BAD_RECIPE, List.of("First report", "Second report"), 3L, TARGET_ID),
                 service.getComplaint(ID));
     }
 
@@ -122,9 +126,9 @@ class ComplaintServiceImplTest {
     }
 
     @ParameterizedTest
-    @NullSource
     @MethodSource("validMessages")
     void savesAComplaintWithItsAuthorAndPendingStatus(String message) {
+        when(complaintTargetClient.findComplaintRecipeId(BAD_COMMENT, TARGET_ID)).thenReturn(7L);
         when(repository.save(any(ComplaintEntity.class))).thenReturn(complaint(BAD_COMMENT, message));
 
         ResponseComplaintDto response = service.addComplaint(USER_ID,
@@ -140,7 +144,7 @@ class ComplaintServiceImplTest {
         assertEquals(PENDING, submitted.getStatus());
         assertEquals(message, submitted.getMessage());
         assertEquals(new ResponseComplaintDto(TARGET_ID, BAD_COMMENT,
-                message == null ? List.of() : List.of(message), 1L), response);
+                message == null ? List.of() : List.of(message), 1L, 7L), response);
     }
 
     @ParameterizedTest
@@ -149,6 +153,16 @@ class ComplaintServiceImplTest {
     void rejectsMissingFieldsAndAnOverlongMessage(RequestAddComplaintDto request) {
         assertThrows(InvalidComplaintException.class, () -> service.addComplaint(USER_ID, request));
 
+        verifyNoInteractions(repository);
+    }
+
+    @ParameterizedTest
+    @EnumSource(ComplaintType.class)
+    void rejectsUnavailableComplaintTargets(ComplaintType type) {
+        assertThrows(InvalidComplaintException.class,
+                () -> service.addComplaint(USER_ID, new RequestAddComplaintDto(TARGET_ID, type, "Report")));
+
+        verify(complaintTargetClient).findComplaintRecipeId(type, TARGET_ID);
         verifyNoInteractions(repository);
     }
 
@@ -193,11 +207,13 @@ class ComplaintServiceImplTest {
         return Stream.of(
                 new RequestAddComplaintDto(null, BAD_RECIPE, null),
                 new RequestAddComplaintDto(TARGET_ID, null, null),
+                new RequestAddComplaintDto(TARGET_ID, BAD_RECIPE, null),
+                new RequestAddComplaintDto(TARGET_ID, BAD_RECIPE, " "),
                 new RequestAddComplaintDto(TARGET_ID, BAD_RECIPE, "🍋".repeat(256))
         );
     }
 
     private static ComplaintEntity complaint(ComplaintType type, String message) {
-        return new ComplaintEntity(ID, USER_ID, TARGET_ID, type, PENDING, message, null);
+        return new ComplaintEntity(ID, USER_ID, TARGET_ID, null, type, PENDING, message, null);
     }
 }

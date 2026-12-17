@@ -54,7 +54,7 @@ public class OutboxPublisher {
 
     @EventListener(ApplicationReadyEvent.class)
     public void enqueueSearchBackfill() {
-        repository.enqueueSearchBackfill(RecipeStatus.ALLOWED.ordinal());
+        repository.enqueueSearchBackfill(RecipeStatus.ALLOWED.ordinal(), RecipeStatus.BANNED.ordinal());
     }
 
     @Scheduled(fixedDelay = 1000)
@@ -81,7 +81,10 @@ public class OutboxPublisher {
                     case OutboxEvent.RECIPE_LIKED ->
                             objectMapper.readValue(event.getPayload(), NotificationEvent.class).withEventId(event.getId());
                     case OutboxEvent.RECIPE_VIEWED ->
-                            new RecipeViewedEvent(event.getAggregateId(), event.getViewerId(), event.getId(), event.getCreatedAt());
+                            event.getPayload() == null
+                                    ? new RecipeViewedEvent(event.getAggregateId(), event.getViewerId(),
+                                            event.getId(), event.getCreatedAt())
+                                    : objectMapper.readValue(event.getPayload(), RecipeViewedEvent.class).withEventId(event.getId());
                     default -> new RecipeEvent(event.getAggregateId(), event.getId(), event.getCreatedAt());
                 };
                 kafkaTemplate.send(topic, event.getAggregateId().toString(), objectMapper.writeValueAsString(payload)).get();

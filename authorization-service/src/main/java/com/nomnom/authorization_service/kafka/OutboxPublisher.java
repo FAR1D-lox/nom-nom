@@ -1,6 +1,9 @@
 package com.nomnom.authorization_service.kafka;
 
 import com.nomnom.UserModerationEvent;
+import com.nomnom.UserRegisteredEvent;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import tools.jackson.databind.ObjectMapper;
 import com.nomnom.authorization_service.entity.OutboxEvent;
 import com.nomnom.authorization_service.repository.OutboxEventRepository;
@@ -35,6 +38,11 @@ public class OutboxPublisher {
     @Value("${app.kafka.topics.user-moderation-changed}")
     private String userModerationChangedTopic;
 
+    @EventListener(ApplicationReadyEvent.class)
+    public void enqueueProfileBackfill() {
+        repository.enqueueProfileBackfill();
+    }
+
     @Scheduled(fixedDelay = 1000)
     public void publishEvent() {
         List<OutboxEvent> events = repository.findTop100ByPublishedAtIsNullOrderByIdAsc();
@@ -44,7 +52,7 @@ public class OutboxPublisher {
                     case OutboxEvent.USER_MODERATION_CHANGED -> userModerationChangedTopic;
                     case OutboxEvent.USER_RESTORED -> userRestoredTopic;
                     case OutboxEvent.RECIPE_RESTORE_REQUESTED -> recipeRestoreRequestedTopic;
-                    case OutboxEvent.USER_REGISTERED -> userRegisteredTopic;
+                    case OutboxEvent.USER_REGISTERED, "USER_PROFILE_BACKFILLED" -> userRegisteredTopic;
                     default -> throw new IllegalArgumentException(
                             "Unknown event type: " + event.getEventType()
                     );
@@ -70,6 +78,10 @@ public class OutboxPublisher {
     }
 
     private String getPayload(OutboxEvent event) {
+        if (OutboxEvent.USER_REGISTERED.equals(event.getEventType()) || "USER_PROFILE_BACKFILLED".equals(event.getEventType())) {
+            UserRegisteredEvent profile = objectMapper.readValue(event.getPayload(), UserRegisteredEvent.class);
+            return objectMapper.writeValueAsString(profile.withEventId(event.getId()));
+        }
         if (!OutboxEvent.USER_MODERATION_CHANGED.equals(event.getEventType())) {
             return event.getPayload();
         }

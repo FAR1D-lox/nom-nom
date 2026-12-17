@@ -46,7 +46,7 @@ public class SearchIndexListener {
             groupId = "${spring.kafka.consumer.group-id:search-service}")
     public void userChanged(String payload) {
         UserSearchChangedEvent event = objectMapper.readValue(payload, UserSearchChangedEvent.class);
-        index.indexUser(event.userId(), event.username(), event.eventId());
+        index.indexUser(event.userId(), event.username(), event.eventId(), event.banned());
     }
 
     private RecipeDocument toDocument(RecipeCard recipe) {
@@ -61,9 +61,9 @@ public class SearchIndexListener {
                         QuantityNormalizer.getIngredientKey(required.ingredientId(), required.unitOfAccount()), amount));
             }
         } catch (InvalidIngredientQuantityException exception) {
-            return new RecipeDocument(recipe.getRecipeId(), recipe.getTitle(), ingredientIds, false, List.of());
+            return new RecipeDocument(recipe.getRecipeId(), recipe.getTitle(), ingredientIds, false, List.of(), recipe.getBanned());
         }
         return new RecipeDocument(recipe.getRecipeId(), recipe.getTitle(), ingredientIds,
-                !requirements.isEmpty(), requirements);
+                !requirements.isEmpty(), requirements, recipe.getBanned());
     }
 }

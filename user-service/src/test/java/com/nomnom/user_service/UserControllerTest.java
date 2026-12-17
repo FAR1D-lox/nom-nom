@@ -21,6 +21,7 @@ import java.util.List;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest
@@ -70,11 +71,11 @@ public class UserControllerTest {
 
     @Test
     void showOtherProfile_ShouldReturnProfile() throws Exception {
-        when(userService.getProfile(1L)).thenReturn(profileDto);
+        when(userService.getProfile(1L, null, false)).thenReturn(profileDto);
 
         mockMvc.perform(get("/users/profile/show/1"))
                 .andExpect(status().isOk());
-        verify(userService).getProfile(1L);
+        verify(userService).getProfile(1L, null, false);
     }
 
     @Test
@@ -84,6 +85,25 @@ public class UserControllerTest {
         mockMvc.perform(get("/users/profile/show/all"))
                 .andExpect(status().isOk());
         verify(userService).getAllProfiles();
+    }
+
+    @Test
+    void listsBlockedProfilesOnlyForModerationAndForTheirOwners() throws Exception {
+        ResponseUserProfileDto banned = new ResponseUserProfileDto(
+                2L, "blocked", UserRole.BANNED, Instant.now(), 0L, 0L, SubscribeVision.VISIBLE);
+        when(userService.getAllProfiles()).thenReturn(List.of(profileDto, banned));
+
+        mockMvc.perform(get("/users/profile/show/all"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
+        mockMvc.perform(get("/users/profile/show/all")
+                        .header("X-User-Id", "2").header("X-User-Role", "BANNED"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2));
+        mockMvc.perform(get("/users/profile/show/all")
+                        .header("X-User-Id", "3").header("X-User-Role", "MODERATOR"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2));
     }
 
     @Test

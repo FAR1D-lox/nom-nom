@@ -19,6 +19,11 @@ public class RecipeClient {
         return recipeStub.withDeadlineAfter(5, TimeUnit.SECONDS).getRecipesByIds(request(ids));
     }
 
+    public GetRecipesByIdsResponse getRecipesByIdsForModeration(List<Long> ids) {
+        return recipeStub.withDeadlineAfter(5, TimeUnit.SECONDS)
+                .getRecipesByIds(request(ids).toBuilder().setIncludeBanned(true).build());
+    }
+
     public GetRecipesByIdsResponse getRecipesForIndex(List<Long> ids) {
         return recipeStub.withDeadlineAfter(5, TimeUnit.SECONDS).getRecipesForIndex(request(ids));
     }

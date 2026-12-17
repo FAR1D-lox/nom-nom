@@ -40,7 +40,7 @@ public class ReactionController {
             @AuthenticationPrincipal UserDetails userDetails,
             @PathVariable("id") Long reactedId) {
         log.info("Called 'showUserReactionComment");
-        Long userId = getUserId(userDetails);
+        Long userId = Long.parseLong(userDetails.getUsername());
         return reactionService.getUserReaction(userId, reactedId, ReactedType.COMMENT);
     }
 
@@ -50,7 +50,7 @@ public class ReactionController {
             @AuthenticationPrincipal UserDetails userDetails,
             @PathVariable("id") Long reactedId) {
         log.info("Called 'showUserReactionRecipe");
-        Long userId = getUserId(userDetails);
+        Long userId = Long.parseLong(userDetails.getUsername());
         return reactionService.getUserReaction(userId, reactedId, ReactedType.RECIPE);
     }
 
@@ -61,7 +61,7 @@ public class ReactionController {
             @AuthenticationPrincipal UserDetails userDetails,
             @RequestBody RequestReactionDto requestDto) {
         log.info("Called 'addReactionComment");
-        Long userId = getUserId(userDetails);
+        Long userId = Long.parseLong(userDetails.getUsername());
         reactionService.addReaction(userId, reactedId, ReactedType.COMMENT, requestDto);
     }
 
@@ -72,7 +72,7 @@ public class ReactionController {
             @AuthenticationPrincipal UserDetails userDetails,
             @RequestBody RequestReactionDto requestDto) {
         log.info("Called 'addReactionRecipe");
-        Long userId = getUserId(userDetails);
+        Long userId = Long.parseLong(userDetails.getUsername());
         reactionService.addReaction(userId, reactedId, ReactedType.RECIPE, requestDto);
     }
 
@@ -82,7 +82,7 @@ public class ReactionController {
             @PathVariable("id") Long reactedId,
             @AuthenticationPrincipal UserDetails userDetails) {
         log.info("Called 'removeReactionComment");
-        Long userId = getUserId(userDetails);
+        Long userId = Long.parseLong(userDetails.getUsername());
         reactionService.removeReaction(userId, reactedId, ReactedType.COMMENT);
     }
 
@@ -92,11 +92,7 @@ public class ReactionController {
             @PathVariable("id") Long reactedId,
             @AuthenticationPrincipal UserDetails userDetails) {
         log.info("Called 'removeReactionRecipe");
-        Long userId = getUserId(userDetails);
+        Long userId = Long.parseLong(userDetails.getUsername());
         reactionService.removeReaction(userId, reactedId, ReactedType.RECIPE);
-    }
-
-    private Long getUserId(UserDetails userDetails) {
-        return Long.parseLong(userDetails.getUsername());
     }
 }

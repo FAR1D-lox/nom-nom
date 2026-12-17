@@ -33,6 +33,16 @@ public class FavoriteController {
         return service.getFavoriteList(userId, cursor, size);
     }
 
+    @GetMapping("/users/{userId}")
+    public List<ResponseListFavoriteDto> showUserFavoriteList(
+            @PathVariable("userId") Long userId,
+            @RequestParam(required = false) Long cursor,
+            @RequestParam(defaultValue = "40") int size
+    ) {
+        log.info("Called 'showUserFavoriteList'");
+        return service.getFavoriteList(userId, cursor, size);
+    }
+
     @PreAuthorize("isAuthenticated()")
     @PostMapping("/add")
     public void addFavorite(

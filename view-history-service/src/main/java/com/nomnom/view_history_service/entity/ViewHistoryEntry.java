@@ -28,6 +28,9 @@ public class ViewHistoryEntry {
     @Column(name = "viewed_at", nullable = false)
     private Instant viewedAt;
 
+    @Column(name = "title")
+    private String title;
+
     @Column(name = "removed_at")
     private Instant removedAt;
 

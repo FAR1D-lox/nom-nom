@@ -29,6 +29,8 @@ public class ComplaintEntity {
     @Column(name = "complained_id", nullable = false)
     private Long complainedId;
 
+    private Long recipeId;
+
     @Enumerated(value = EnumType.STRING)
     @Column(nullable = false)
     private ComplaintType type;

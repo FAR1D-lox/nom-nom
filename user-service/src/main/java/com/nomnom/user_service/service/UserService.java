@@ -10,6 +10,8 @@ import java.util.List;
 public interface UserService {
     ResponseUserProfileDto getProfile(Long userId);
 
+    ResponseUserProfileDto getProfile(Long userId, Long viewerId, boolean canModerate);
+
     ResponseUserProfileDto editProfile(Long userId, RequestEditUserProfileDto edit, boolean haveAllPermission);
 
     List<ResponseUserProfileDto> getSubscribers(Long userId, Integer pageSize, Integer pageNumber);

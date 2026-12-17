@@ -8,6 +8,7 @@ public record ResponseComplaintDto(
         Long complainedId,
         ComplaintType type,
         List<String> messages,
-        Long countComplaints
+        Long countComplaints,
+        Long recipeId
 ) {
 }

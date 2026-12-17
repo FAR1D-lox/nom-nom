@@ -11,11 +11,13 @@ import java.util.List;
 public interface ComplaintMapper {
 
     @Mapping(target = "id", ignore = true)
+    @Mapping(target = "recipeId", ignore = true)
     @Mapping(target = "status", ignore = true)
     @Mapping(target = "complainedAt", ignore = true)
     ComplaintEntity fromAddDtoToEntity(RequestAddComplaintDto dto, Long userId);
 
-    ResponseComplaintDto fromEntityToResponseDto(ComplaintEntity entity, List<String> messages, Long countComplaints);
+    @Mapping(target = "recipeId", source = "recipeId")
+    ResponseComplaintDto fromEntityToResponseDto(ComplaintEntity entity, List<String> messages, Long countComplaints, Long recipeId);
 
     ResponseListComplaintDto fromGroupToListResponseDto(ComplaintGroup group);
 
