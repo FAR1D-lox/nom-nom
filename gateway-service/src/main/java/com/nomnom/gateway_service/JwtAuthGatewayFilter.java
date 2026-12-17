@@ -25,7 +25,7 @@ import java.util.List;
 public class JwtAuthGatewayFilter implements GlobalFilter, Ordered {
 
     private final GatewayJwtService jwtService;
-    private final WebClient authClient = WebClient.create();
+    private final WebClient authClient;
 
     @Value("${AUTH_SERVICE_URL:http://localhost:8080}")
     private String authServiceUrl;

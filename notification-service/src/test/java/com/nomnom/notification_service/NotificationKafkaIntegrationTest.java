@@ -29,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
         "spring.kafka.listener.auto-startup=true",
         "spring.kafka.consumer.auto-offset-reset=earliest",
         "spring.kafka.consumer.properties.allow.auto.create.topics=false",
-        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.jpa.hibernate.ddl-auto=update",
         "spring.jpa.properties.jakarta.persistence.create-database-schemas=true"
 })
 @EnabledIfEnvironmentVariable(named = "NOTIFICATION_TEST_KAFKA_BOOTSTRAP", matches = ".+")

@@ -1,7 +1,6 @@
 HELP.md
 .gradle
 build/
-!gradle/wrapper/gradle-wrapper.jar
 !**/src/main/**/build/
 !**/src/test/**/build/
 
@@ -39,12 +38,12 @@ out/
 *.class
 *.log
 *.jar
+!gradle/wrapper/gradle-wrapper.jar
 *.war
 *.ear
 hs_err_pid*
 replay_log*
 
-*/src/main/resources/application.yaml
 .env
 /data/recipe-media/
 /recipe-service/data/recipe-media/

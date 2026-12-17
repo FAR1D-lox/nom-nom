@@ -1,0 +1,28 @@
+spring:
+  application:
+    name: search-service
+  kafka:
+    consumer:
+      group-id: search-service
+      auto-offset-reset: earliest
+
+app:
+  kafka:
+    topics:
+      recipe-search-changed: recipe-search-changed-topic
+      user-search-changed: user-search-changed-topic
+  elasticsearch:
+    url: ${ELASTICSEARCH_URL:http://localhost:9200}
+    index-prefix: nom-nom
+
+grpc:
+  client:
+    ingredient-service:
+      address: 'dns:///${INGREDIENT_GRPC_HOST:localhost}:${INGREDIENT_GRPC_PORT:9090}'
+      negotiation-type: PLAINTEXT
+    recipe-service:
+      address: '${RECIPE_GRPC_ADDRESS:dns:///localhost:9091}'
+      negotiation-type: plaintext
+
+server:
+  port: 8091

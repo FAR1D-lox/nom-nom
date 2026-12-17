@@ -1,29 +1,260 @@
+x-app: &app
+  restart: unless-stopped
+  networks:
+    - app-network
+  deploy:
+    resources:
+      limits:
+        memory: 256M
+
+x-kafka-env: &kafka-env
+  SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+
 services:
 
-  # 1. СЕРВИС АВТОРИЗАЦИИ
-#  auth-service:
-#    build:
-#      context: .
-#      dockerfile: Dockerfile
-#      args:
-#        - MODULE_NAME=authorization-service
-#        - BUILD_STAGE=builder-normal
-#    restart: unless-stopped
-#    environment:
-#      - DATABASE_URL=jdbc:postgresql://auth-db:5432/auth_db
-#      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092
-#      - JWT_SECRET=${JWT_SECRET:-ne_zabut_pomenyat_kluch_baka_secure_key_123}
-#    depends_on:
-#      auth-db:
-#        condition: service_healthy
-#    networks:
-#      - app-network
+  auth-service:
+    <<: *app
+    build:
+      context: .
+      args:
+        MODULE_NAME: authorization-service
+    environment:
+      <<: *kafka-env
+      DATABASE_URL: jdbc:postgresql://auth-db:5432/auth_db
+      JWT_SECRET: "${JWT_SECRET:-ne_zabut_pomenyat_kluch_na_etoy_programme}"
+      BOOTSTRAP_ADMIN_USERNAME:
+      BOOTSTRAP_ADMIN_MAIL:
+      BOOTSTRAP_ADMIN_PASSWORD:
+      SMTP_HOST: "${SMTP_HOST:-host.docker.internal}"
+      SMTP_PORT: "${SMTP_PORT:-25}"
+      SMTP_USERNAME: "${SMTP_USERNAME:-}"
+      SMTP_PASSWORD: "${SMTP_PASSWORD:-}"
+      SMTP_AUTH: "${SMTP_AUTH:-false}"
+      SMTP_STARTTLS: "${SMTP_STARTTLS:-false}"
+      SMTP_FROM: "${SMTP_FROM:-no-reply@nomnom.local}"
+    depends_on:
+      auth-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  user-service:
+    <<: *app
+    build:
+      context: .
+      args:
+        MODULE_NAME: user-service
+    environment:
+      <<: *kafka-env
+      DATABASE_URL: jdbc:postgresql://user-db:5432/user_db
+    depends_on:
+      user-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  recipe-service:
+    <<: *app
+    build:
+      context: .
+      args:
+        MODULE_NAME: recipe-service
+    environment:
+      <<: *kafka-env
+      DATABASE_URL: jdbc:postgresql://recipe-db:5432/recipe_db
+      INGREDIENT_GRPC_HOST: "ingredient-service"
+      RECIPE_MEDIA_DIRECTORY: "/data/recipe-media"
+    depends_on:
+      recipe-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    volumes:
+      - recipe-media:/data/recipe-media
+
+  ingredient-service:
+    <<: *app
+    build:
+      context: .
+      args:
+        MODULE_NAME: ingredient-service
+    environment:
+      <<: *kafka-env
+      DATABASE_URL: jdbc:postgresql://ingredient-db:5432/ingredient_db
+      INGREDIENT_IMAGE_DIRECTORY: "/data/ingredient-images"
+    depends_on:
+      ingredient-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    volumes:
+      - ingredient-images:/data/ingredient-images
+
+  reaction-service:
+    <<: *app
+    build:
+      context: .
+      args:
+        MODULE_NAME: reaction-service
+    environment:
+      <<: *kafka-env
+      DATABASE_URL: jdbc:postgresql://reaction-db:5432/reaction_db
+    depends_on:
+      reaction-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  comment-service:
+    <<: *app
+    build:
+      context: .
+      args:
+        MODULE_NAME: comment-service
+    environment:
+      <<: *kafka-env
+      DATABASE_URL: jdbc:postgresql://comment-db:5432/comment_db
+    depends_on:
+      comment-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  notification-service:
+    <<: *app
+    build:
+      context: .
+      args:
+        MODULE_NAME: notification-service
+    environment:
+      <<: *kafka-env
+      DATABASE_URL: jdbc:postgresql://notification-db:5432/notification_db
+    depends_on:
+      notification-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  favorite-service:
+    <<: *app
+    build:
+      context: .
+      args:
+        MODULE_NAME: favorite-service
+    environment:
+      <<: *kafka-env
+      DATABASE_URL: jdbc:postgresql://favorite-db:5432/favorite_db
+      RECIPE_GRPC_ADDRESS: "dns:///recipe-service:9091"
+    depends_on:
+      favorite-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  proposal-service:
+    <<: *app
+    build:
+      context: .
+      args:
+        MODULE_NAME: proposal-service
+    environment:
+      DATABASE_URL: jdbc:postgresql://proposal-db:5432/proposal_db
+    depends_on:
+      proposal-db:
+        condition: service_healthy
+
+  view-history-service:
+    <<: *app
+    build:
+      context: .
+      args:
+        MODULE_NAME: view-history-service
+    environment:
+      <<: *kafka-env
+      DATABASE_URL: jdbc:postgresql://view-history-db:5432/view_history_db
+      RECIPE_GRPC_HOST: "recipe-service"
+    depends_on:
+      view-history-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  complaint-service:
+    <<: *app
+    build:
+      context: .
+      args:
+        MODULE_NAME: complaint-service
+    environment:
+      DATABASE_URL: jdbc:postgresql://complaint-db:5432/complaint_db
+      RECIPE_SERVICE_URL: "http://recipe-service:8089"
+      COMMENT_SERVICE_URL: "http://comment-service:8081"
+    depends_on:
+      complaint-db:
+        condition: service_healthy
+
+  recommendation-service:
+    <<: *app
+    build:
+      context: .
+      args:
+        MODULE_NAME: recommendation-service
+    environment:
+      <<: *kafka-env
+      DATABASE_URL: jdbc:postgresql://recommendation-db:5432/recommendation_db
+      RECIPE_GRPC_ADDRESS: "dns:///recipe-service:9091"
+    depends_on:
+      recommendation-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  search-service:
+    <<: *app
+    build:
+      context: .
+      args:
+        MODULE_NAME: search-service
+    environment:
+      <<: *kafka-env
+      RECIPE_GRPC_ADDRESS: "dns:///recipe-service:9091"
+      INGREDIENT_GRPC_HOST: "ingredient-service"
+      ELASTICSEARCH_URL: "http://elasticsearch:9200"
+    depends_on:
+      kafka:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+
+  gateway-service:
+    <<: *app
+    build:
+      context: .
+      args:
+        MODULE_NAME: gateway-service
+    environment:
+      JWT_SECRET: "${JWT_SECRET:-ne_zabut_pomenyat_kluch_na_etoy_programme}"
+      AUTH_SERVICE_URL: "http://auth-service:8080"
+      USER_SERVICE_URL: "http://user-service:8092"
+      RECIPE_SERVICE_URL: "http://recipe-service:8089"
+      INGREDIENT_SERVICE_URL: "http://ingredient-service:8084"
+      REACTION_SERVICE_URL: "http://reaction-service:8088"
+      COMMENT_SERVICE_URL: "http://comment-service:8081"
+      NOTIFICATION_SERVICE_URL: "http://notification-service:8086"
+      FAVORITE_SERVICE_URL: "http://favorite-service:8083"
+      PROPOSAL_SERVICE_URL: "http://proposal-service:8087"
+      VIEW_HISTORY_SERVICE_URL: "http://view-history-service:8093"
+      COMPLAINT_SERVICE_URL: "http://complaint-service:8082"
+      RECOMMENDATION_SERVICE_URL: "http://recommendation-service:8090"
+      SEARCH_SERVICE_URL: "http://search-service:8091"
+    ports:
+      - "8094:8094"
 
   auth-db:
     image: postgres:16-alpine
     restart: unless-stopped
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - auth-db-data:/var/lib/postgresql/data
     environment:
@@ -36,37 +267,19 @@ services:
         limits:
           memory: 128M
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d auth_db"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d auth_db"]
       interval: 10s
       timeout: 5s
-      start_period: 10s
+      start_period: 90s
       retries: 5
     networks:
       - app-network
-
-  # 2. СЕРВИС ПОЛЬЗОВАТЕЛЕЙ
-#  user-service:
-#    build:
-#      context: .
-#      dockerfile: Dockerfile
-#      args:
-#        - MODULE_NAME=user-service
-#        - BUILD_STAGE=builder-normal
-#    restart: unless-stopped
-#    environment:
-#      - DATABASE_URL=jdbc:postgresql://user-db:5432/user_db
-#      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092
-#    depends_on:
-#      user-db:
-#        condition: service_healthy
-#    networks:
-#      - app-network
 
   user-db:
     image: postgres:16-alpine
     restart: unless-stopped
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - user-db-data:/var/lib/postgresql/data
     environment:
@@ -79,36 +292,19 @@ services:
         limits:
           memory: 128M
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d user_db"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d user_db"]
       interval: 10s
       timeout: 5s
-      start_period: 10s
+      start_period: 90s
       retries: 5
     networks:
       - app-network
-
-  # 3. СЕРВИС РЕЦЕПТОВ
-#  recipe-service:
-#    build:
-#      context: .
-#      dockerfile: Dockerfile
-#      args:
-#        - MODULE_NAME=recipe-service
-#        - BUILD_STAGE=builder-grpc
-#    restart: unless-stopped
-#    environment:
-#      - DATABASE_URL=jdbc:postgresql://recipe-db:5432/recipe_db
-#    depends_on:
-#      recipe-db:
-#        condition: service_healthy
-#    networks:
-#      - app-network
 
   recipe-db:
     image: postgres:16-alpine
     restart: unless-stopped
     ports:
-      - "5434:5432"
+      - "127.0.0.1:5434:5432"
     volumes:
       - recipe-db-data:/var/lib/postgresql/data
     environment:
@@ -121,36 +317,19 @@ services:
         limits:
           memory: 128M
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d recipe_db"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d recipe_db"]
       interval: 10s
       timeout: 5s
-      start_period: 10s
+      start_period: 90s
       retries: 5
     networks:
       - app-network
-
-  # 4. СЕРВИС ИНГРЕДИЕНТОВ
-#  ingredient-service:
-#    build:
-#      context: .
-#      dockerfile: Dockerfile
-#      args:
-#        - MODULE_NAME=ingredient-service
-#        - BUILD_STAGE=builder-grpc
-#    restart: unless-stopped
-#    environment:
-#      - DATABASE_URL=jdbc:postgresql://ingredient-db:5432/ingredient_db
-#    depends_on:
-#      ingredient-db:
-#        condition: service_healthy
-#    networks:
-#      - app-network
 
   ingredient-db:
     image: postgres:16-alpine
     restart: unless-stopped
     ports:
-      - "5435:5432"
+      - "127.0.0.1:5435:5432"
     volumes:
       - ingredient-db-data:/var/lib/postgresql/data
     environment:
@@ -163,36 +342,19 @@ services:
         limits:
           memory: 128M
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d ingredient_db"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d ingredient_db"]
       interval: 10s
       timeout: 5s
-      start_period: 10s
+      start_period: 90s
       retries: 5
     networks:
       - app-network
-
-  # 6. СЕРВИС РЕАКЦИЙ
-#  reaction-service:
-#    build:
-#      context: .
-#      dockerfile: Dockerfile
-#      args:
-#        - MODULE_NAME=reaction-service
-#        - BUILD_STAGE=builder-normal
-#    restart: unless-stopped
-#    environment:
-#      - DATABASE_URL=jdbc:postgresql://reaction-db:5432/reaction_db
-#    depends_on:
-#      reaction-db:
-#        condition: service_healthy
-#    networks:
-#      - app-network
 
   reaction-db:
     image: postgres:16-alpine
     restart: unless-stopped
     ports:
-      - "5437:5432"
+      - "127.0.0.1:5437:5432"
     volumes:
       - reaction-db-data:/var/lib/postgresql/data
     environment:
@@ -205,36 +367,19 @@ services:
         limits:
           memory: 128M
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d reaction_db"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d reaction_db"]
       interval: 10s
       timeout: 5s
-      start_period: 10s
+      start_period: 90s
       retries: 5
     networks:
       - app-network
-
-  # 7. СЕРВИС КОММЕНТАРИЕВ
-#  comment-service:
-#    build:
-#      context: .
-#      dockerfile: Dockerfile
-#      args:
-#        - MODULE_NAME=comment-service
-#        - BUILD_STAGE=builder-normal
-#    restart: unless-stopped
-#    environment:
-#      - DATABASE_URL=jdbc:postgresql://comment-db:5432/comment_db
-#    depends_on:
-#      comment-db:
-#        condition: service_healthy
-#    networks:
-#      - app-network
 
   comment-db:
     image: postgres:16-alpine
     restart: unless-stopped
     ports:
-      - "5438:5432"
+      - "127.0.0.1:5438:5432"
     volumes:
       - comment-db-data:/var/lib/postgresql/data
     environment:
@@ -247,35 +392,19 @@ services:
         limits:
           memory: 128M
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d comment_db"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d comment_db"]
       interval: 10s
       timeout: 5s
-      start_period: 10s
+      start_period: 90s
       retries: 5
     networks:
       - app-network
-
-  # 8. СЕРВИС УВЕДОМЛЕНИЙ
-#  notification-service:
-#    build:
-#      context: .
-#      dockerfile: Dockerfile
-#      args:
-#        - MODULE_NAME=notification-service
-#    restart: unless-stopped
-#    environment:
-#      - DATABASE_URL=jdbc:postgresql://notification-db:5432/notification_db
-#    depends_on:
-#      notification-db:
-#        condition: service_healthy
-#    networks:
-#      - app-network
 
   notification-db:
     image: postgres:16-alpine
     restart: unless-stopped
     ports:
-      - "5439:5432"
+      - "127.0.0.1:5439:5432"
     volumes:
       - notification-db-data:/var/lib/postgresql/data
     environment:
@@ -288,37 +417,19 @@ services:
         limits:
           memory: 128M
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d notification_db"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d notification_db"]
       interval: 10s
       timeout: 5s
-      start_period: 10s
+      start_period: 90s
       retries: 5
     networks:
       - app-network
-
-  # 9. СЕРВИС ИЗБРАННОГО
-#  favorite-service:
-#    build:
-#      context: .
-#      dockerfile: Dockerfile
-#      args:
-#        - MODULE_NAME=favorite-service
-#        - BUILD_STAGE=builder-grpc
-#    restart: unless-stopped
-#    environment:
-#      - DATABASE_URL=jdbc:postgresql://favorite-db:5432/favorite_db
-#      - RECIPE_GRPC_ADDRESS=static://recipe-service:9091
-#    depends_on:
-#      favorite-db:
-#        condition: service_healthy
-#    networks:
-#      - app-network
 
   favorite-db:
     image: postgres:16-alpine
     restart: unless-stopped
     ports:
-      - "5440:5432"
+      - "127.0.0.1:5440:5432"
     volumes:
       - favorite-db-data:/var/lib/postgresql/data
     environment:
@@ -331,35 +442,19 @@ services:
         limits:
           memory: 128M
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d favorite_db"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d favorite_db"]
       interval: 10s
       timeout: 5s
-      start_period: 10s
+      start_period: 90s
       retries: 5
     networks:
       - app-network
-
-  # 10. СЕРВИС ПРЕДЛОЖЕНИЙ ИНГРЕДИЕНТОВ
-#  proposal-service:
-#    build:
-#      context: .
-#      dockerfile: Dockerfile
-#      args:
-#        - MODULE_NAME=proposal-service
-#    restart: unless-stopped
-#    environment:
-#      - DATABASE_URL=jdbc:postgresql://proposal-db:5432/proposal_db
-#    depends_on:
-#      proposal-db:
-#        condition: service_healthy
-#    networks:
-#      - app-network
 
   proposal-db:
     image: postgres:16-alpine
     restart: unless-stopped
     ports:
-      - "5441:5432"
+      - "127.0.0.1:5441:5432"
     volumes:
       - proposal-db-data:/var/lib/postgresql/data
     environment:
@@ -372,35 +467,19 @@ services:
         limits:
           memory: 128M
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d proposal_db"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d proposal_db"]
       interval: 10s
       timeout: 5s
-      start_period: 10s
+      start_period: 90s
       retries: 5
     networks:
       - app-network
-
-  # 11. СЕРВИС ИСТОРИИ ПРОСМОТРОВ
-#  view-history-service:
-#    build:
-#      context: .
-#      dockerfile: Dockerfile
-#      args:
-#        - MODULE_NAME=view-history-service
-#    restart: unless-stopped
-#    environment:
-#      - DATABASE_URL=jdbc:postgresql://view-history-db:5432/view_history_db
-#    depends_on:
-#      view-history-db:
-#        condition: service_healthy
-#    networks:
-#      - app-network
 
   view-history-db:
     image: postgres:16-alpine
     restart: unless-stopped
     ports:
-      - "5442:5432"
+      - "127.0.0.1:5442:5432"
     volumes:
       - view-history-db-data:/var/lib/postgresql/data
     environment:
@@ -413,35 +492,19 @@ services:
         limits:
           memory: 128M
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d view_history_db"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d view_history_db"]
       interval: 10s
       timeout: 5s
-      start_period: 10s
+      start_period: 90s
       retries: 5
     networks:
       - app-network
-
-  # 12. СЕРВИС ЖАЛОБ
-#  complaint-service:
-#    build:
-#      context: .
-#      dockerfile: Dockerfile
-#      args:
-#        - MODULE_NAME=complaint-service
-#    restart: unless-stopped
-#    environment:
-#      - DATABASE_URL=jdbc:postgresql://complaint-db:5432/complaint_db
-#    depends_on:
-#      complaint-db:
-#        condition: service_healthy
-#    networks:
-#      - app-network
 
   complaint-db:
     image: postgres:16-alpine
     restart: unless-stopped
     ports:
-      - "5443:5432"
+      - "127.0.0.1:5443:5432"
     volumes:
       - complaint-db-data:/var/lib/postgresql/data
     environment:
@@ -454,45 +517,19 @@ services:
         limits:
           memory: 128M
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d complaint_db"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d complaint_db"]
       interval: 10s
       timeout: 5s
-      start_period: 10s
+      start_period: 90s
       retries: 5
     networks:
       - app-network
-
-#  gateway-service:
-#    build:
-#        context: .
-#        dockerfile: Dockerfile
-#        args:
-#          - MODULE_NAME=gateway-service
-#    restart: unless-stopped
-#    ports:
-#      - "8094:8094" # Доступен на вашем ПК
-#    environment:
-#      - JWT_SECRET=${JWT_SECRET:-ne_zabut_pomenyat_kluch_baka}
-#      - AUTH_SERVICE_URL=http://auth-service:8080
-#      - USER_SERVICE_URL=http://user-service:8092
-#      - INGREDIENT_SERVICE_URL=http://ingredient-service:8084
-#      - RECIPE_SERVICE_URL=http://recipe-service:8089
-#      - COMMENT_SERVICE_URL=http://comment-service:8081
-#      - COMPLAINT_SERVICE_URL=http://complaint-service:8082
-#      - FAVORITE_SERVICE_URL=http://favorite-service:8083
-#      - NOTIFICATION_SERVICE_URL=http://notification-service:8086
-#      - PROPOSAL_SERVICE_URL=http://proposal-service:8087
-#      - REACTION_SERVICE_URL=http://reaction-service:8088
-#      - VIEW_HISTORY_SERVICE_URL=http://view-history-service:8093
-#    networks:
-#      - app-network
-
 
   recommendation-db:
     image: postgres:16-alpine
     restart: unless-stopped
     ports:
-      - "5444:5432"
+      - "127.0.0.1:5444:5432"
     volumes:
       - recommendation-db-data:/var/lib/postgresql/data
     environment:
@@ -500,9 +537,10 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: recommendation_db
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d recommendation_db"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d recommendation_db"]
       interval: 10s
       timeout: 5s
+      start_period: 90s
       retries: 5
     networks:
       - app-network
@@ -520,12 +558,19 @@ services:
     networks:
       - app-network
 
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s'"]
+      interval: 10s
+      timeout: 8s
+      start_period: 60s
+      retries: 12
+
   kafka:
     image: confluentinc/cp-kafka:8.1.1
     restart: unless-stopped
     ports:
-      - "29092:29092"
-      - "9092:9092"
+      - "127.0.0.1:29092:29092"
+      - "127.0.0.1:9092:9092"
     volumes:
       - kafka_data:/var/lib/kafka/data
     environment:
@@ -543,20 +588,21 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "kafka-topics --bootstrap-server localhost:9092 --list"]
       interval: 10s
-      timeout: 5s
-      start_period: 30s
-      retries: 5
+      timeout: 20s
+      start_period: 45s
+      retries: 8
     networks:
       - app-network
 
 volumes:
+  recipe-media:
+  ingredient-images:
   recommendation-db-data:
   search-index-data:
   auth-db-data:
   user-db-data:
   recipe-db-data:
   ingredient-db-data:
-  link-recipe-ingredient-db-data:
   reaction-db-data:
   comment-db-data:
   notification-db-data:

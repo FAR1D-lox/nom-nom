@@ -10,8 +10,8 @@ import java.time.Instant;
 import java.util.Optional;
 
 public interface UserRepository extends JpaRepository<UserEntity, Long> {
-    @NativeQuery("SELECT EXISTS (SELECT 1 FROM users WHERE username = :username)")
-    boolean existsByUsername(@Param("username") String username);
+    @NativeQuery("SELECT * FROM users WHERE id = :id")
+    Optional<UserEntity> findProfileIncludingRemoved(@Param("id") Long id);
 
     @Modifying
     @NativeQuery("UPDATE users SET will_removed_at = :deadline WHERE id = :id AND will_removed_at IS NULL")

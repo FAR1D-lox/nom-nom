@@ -1,0 +1,52 @@
+spring:
+  application:
+    name: comment-service
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    username: ${DATABASE_USER:postgres}
+    password: ${DATABASE_PASSWORD:postgres}
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5438/comment_db}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  kafka:
+    consumer:
+      group-id: comment-service
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: record
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+        delivery.timeout.ms: 30000
+        request.timeout.ms: 10000
+        linger.ms: 5
+        batch.size: 65536
+        compression.type: lz4
+
+app:
+  kafka:
+    topics:
+      recipe-added: recipe-added-topic
+      recipe-removed: recipe-removed-topic
+      recipe-banned: recipe-banned-topic
+      recipe-unbanned: recipe-unbanned-topic
+      user-removed: user-removed-topic
+      comment-added: comment-added-topic
+      comment-removed: comment-removed-topic
+      comment-reaction-added: comment-reaction-added-topic
+      comment-reaction-removed: comment-reaction-removed-topic
+      user-restored: user-restored-topic
+      recipe-restored: recipe-restored-topic
+      comment-restored: comment-restored-topic
+
+server:
+  port: 8081

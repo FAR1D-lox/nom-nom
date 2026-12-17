@@ -1,0 +1,55 @@
+spring:
+  application:
+    name: authorization-service
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    username: ${DATABASE_USER:postgres}
+    password: ${DATABASE_PASSWORD:postgres}
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/auth_db}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+    consumer:
+      auto-offset-reset: earliest
+      group-id: authorization-service
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: record
+
+app:
+  recovery:
+    mail-from: ${SMTP_FROM:no-reply@nomnom.local}
+  kafka:
+    topics:
+      user-removed: user-removed-topic
+      user-restored: user-restored-topic
+      user-moderation-changed: user-moderation-changed-topic
+      recipe-restore-requested: recipe-restore-requested-topic
+
+spring.mail:
+  host: ${SMTP_HOST:localhost}
+  port: ${SMTP_PORT:25}
+  username: ${SMTP_USERNAME:}
+  password: ${SMTP_PASSWORD:}
+  properties:
+    mail.smtp.auth: ${SMTP_AUTH:false}
+    mail.smtp.starttls.enable: ${SMTP_STARTTLS:false}
+    mail.smtp.starttls.required: ${SMTP_STARTTLS:false}
+    mail.smtp.connectiontimeout: 3000
+    mail.smtp.timeout: 3000
+    mail.smtp.writetimeout: 3000
+
+server:
+  port: 8080
+
+jwt:
+  secret: ${JWT_SECRET:ne_zabut_pomenyat_kluch_na_etoy_programme}
+  expiration: 86400000

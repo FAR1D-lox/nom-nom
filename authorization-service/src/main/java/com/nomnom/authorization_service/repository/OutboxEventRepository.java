@@ -17,12 +17,12 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
                 WHERE a.will_removed_at IS NULL
                   AND NOT EXISTS (
                     SELECT 1 FROM outbox_events e
-                    WHERE e.aggregate_id = a.id AND e.event_type = 'USER_PROFILE_BACKFILLED'
+                    WHERE e.aggregate_id = a.id AND e.event_type = 'USER_USERNAME_BACKFILLED'
                   )
                 ORDER BY a.id FOR UPDATE
             )
             INSERT INTO outbox_events (aggregate_type, aggregate_id, event_type, payload, created_at)
-            SELECT 'AUTH', id, 'USER_PROFILE_BACKFILLED',
+            SELECT 'AUTH', id, 'USER_USERNAME_BACKFILLED',
                    CAST(json_build_object('id', id, 'username', username, 'role', role, 'mail', mail) AS text), CURRENT_TIMESTAMP
             FROM profiles
             """)
