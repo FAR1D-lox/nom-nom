@@ -79,28 +79,23 @@ public class UserControllerTest {
     }
 
     @Test
-    void showAllShouldReturnList() throws Exception {
-        when(userService.getAllProfiles()).thenReturn(List.of(profileDto));
-
-        mockMvc.perform(get("/users/profile/show/all"))
-                .andExpect(status().isOk());
-        verify(userService).getAllProfiles();
-    }
-
-    @Test
     void listsBlockedProfilesOnlyForModerationAndForTheirOwners() throws Exception {
         ResponseUserProfileDto banned = new ResponseUserProfileDto(
                 2L, "blocked", UserRole.BANNED, Instant.now(), 0L, 0L, SubscribeVision.VISIBLE);
-        when(userService.getAllProfiles()).thenReturn(List.of(profileDto, banned));
+        List<ResponseUserProfileDto> profiles = List.of(profileDto, banned);
+        when(userService.getSubscribers(1L, 100, null)).thenReturn(profiles);
+        when(userService.getSubscribers(2L, 100, null)).thenReturn(profiles);
+        when(userService.getSubscribers(3L, 100, null)).thenReturn(profiles);
 
-        mockMvc.perform(get("/users/profile/show/all"))
+        mockMvc.perform(get("/users/subscribers/show/me")
+                        .header("X-User-Id", "1").header("X-User-Role", "DEFAULT"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1));
-        mockMvc.perform(get("/users/profile/show/all")
+        mockMvc.perform(get("/users/subscribers/show/me")
                         .header("X-User-Id", "2").header("X-User-Role", "BANNED"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2));
-        mockMvc.perform(get("/users/profile/show/all")
+        mockMvc.perform(get("/users/subscribers/show/me")
                         .header("X-User-Id", "3").header("X-User-Role", "MODERATOR"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2));

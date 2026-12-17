@@ -186,17 +186,6 @@ public class UserServiceTest {
     }
 
     @Test
-    void getAllProfiles_ShouldReturnListOfProfiles() {
-        when(userRepository.findAll()).thenReturn(List.of(user1, user2));
-        when(userMapper.toUserProfileDto(user1)).thenReturn(profileDto);
-
-        List<ResponseUserProfileDto> result = userService.getAllProfiles();
-
-        assertEquals(2, result.size());
-        verify(userRepository).findAll();
-    }
-
-    @Test
     void getSubscribers_ShouldThrowEntityNotFoundException_WhenUserDoesNotExist() {
         when(userRepository.existsById(1L)).thenReturn(false);
 
