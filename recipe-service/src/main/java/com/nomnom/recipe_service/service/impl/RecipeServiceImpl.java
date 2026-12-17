@@ -124,9 +124,18 @@ public class RecipeServiceImpl implements RecipeService {
             return List.of();
 
         List<Long> ingredientsIds = ingredients.stream().map(x -> x.getId().getIngredientId()).toList();
-        IngredientsAllResponseTitle ingredientsTitles = grpcToIngredientService.getIngredientById(ingredientsIds);
-        Map<Long, IngredientInfo> ingredientsMap = ingredientsTitles.getIngredientsIdTitleList()
+        Map<Long, IngredientInfo> ingredientInfo =
+                indexIngredientInfo(grpcToIngredientService.getIngredientById(ingredientsIds));
+        return toResponseIngredients(recipeId, ingredients, ingredientInfo);
+    }
+
+    private Map<Long, IngredientInfo> indexIngredientInfo(IngredientsAllResponseTitle ingredients) {
+        return ingredients.getIngredientsIdTitleList()
                 .stream().collect(Collectors.toMap(IngredientInfo::getId, Function.identity()));
+    }
+
+    private List<ResponseRecipeIngredientDto> toResponseIngredients(
+            Long recipeId, List<RecipeIngredientEntity> ingredients, Map<Long, IngredientInfo> ingredientsMap) {
         return ingredients.stream().map(
                 ing -> {
                     IngredientInfo info = ingredientsMap.get(
@@ -197,6 +206,13 @@ public class RecipeServiceImpl implements RecipeService {
             throw new EntityEmptyException("You cannot create recipe without ingredients");
 
         lockIngredients(addDto.ingredients());
+        List<Long> ingredientIds = uniqueIngredientIds(addDto.ingredients());
+        Map<Long, IngredientInfo> ingredientInfo =
+                indexIngredientInfo(grpcToIngredientService.getIngredientsForCreation(ingredientIds));
+        if (!ingredientInfo.keySet().containsAll(ingredientIds)) {
+            throw new EntityEmptyException("Some ingredients from the list do not exist");
+        }
+
         RecipeEntity recipe = RecipeEntity.builder()
                 .title(addDto.title())
                 .creatorId(userId)
@@ -209,8 +225,6 @@ public class RecipeServiceImpl implements RecipeService {
                 .build();
         RecipeEntity addedRecipe = recipeRepository.save(recipe);
 
-        validateIngredients(addDto.ingredients());
-
         List<RecipeIngredientEntity> ingredients = addDto.ingredients().stream().map(
                 dto -> RecipeIngredientEntity.builder()
                         .id(new RecipeIngredientId(addedRecipe.getId(), dto.ingredientId()))
@@ -222,7 +236,8 @@ public class RecipeServiceImpl implements RecipeService {
 
         addRecipeLifecycleEvent(addedRecipe.getId(), OutboxEvent.RECIPE_ADDED);
 
-        List<ResponseRecipeIngredientDto> addedIngredients = getIngredients(addedRecipe.getId());
+        List<ResponseRecipeIngredientDto> addedIngredients =
+                toResponseIngredients(addedRecipe.getId(), ingredients, ingredientInfo);
         return mapper.toResponseDto(addedRecipe, addedIngredients, true);
     }
 
@@ -294,14 +309,18 @@ public class RecipeServiceImpl implements RecipeService {
     }
 
     private void validateIngredients(List<RecipeIngredientDto> ingredients) {
+        List<Long> ids = uniqueIngredientIds(ingredients);
+        if (!grpcToIngredientService.getIsIngredientsAllExist(ids).getExists()) {
+            throw new EntityEmptyException("Some ingredients from the list do not exist");
+        }
+    }
+
+    private List<Long> uniqueIngredientIds(List<RecipeIngredientDto> ingredients) {
         List<Long> ids = ingredients.stream().map(RecipeIngredientDto::ingredientId).distinct().toList();
         if (ids.size() != ingredients.size()) {
             throw new EntityEmptyException("Ingredient IDs must be unique");
         }
-
-        if (!grpcToIngredientService.getIsIngredientsAllExist(ids).getExists()) {
-            throw new EntityEmptyException("Some ingredients from the list do not exist");
-        }
+        return ids;
     }
 
     private void markRecipesRemoved(List<Long> recipeIds, Instant deadline) {

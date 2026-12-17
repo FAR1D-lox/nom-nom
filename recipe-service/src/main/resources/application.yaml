@@ -35,6 +35,8 @@ spring:
 
 
 app:
+  ingredients:
+    creation-lookup-timeout-ms: ${INGREDIENT_GRPC_CREATION_TIMEOUT_MS:5000}
   media:
     directory: ${RECIPE_MEDIA_DIRECTORY:./data/recipe-media}
   kafka:
