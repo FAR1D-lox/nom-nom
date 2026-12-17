@@ -7,15 +7,15 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
 
 @Service
 public class GatewayJwtService {
 
-    @Value("${jwt.secret}")
-    private String secret;
+    private final SecretKey signingKey;
 
-    private SecretKey key() {
-        return Keys.hmacShaKeyFor(secret.getBytes());
+    public GatewayJwtService(@Value("${jwt.secret}") String secret) {
+        signingKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
     }
 
     public boolean isValid(String token) {
@@ -37,7 +37,7 @@ public class GatewayJwtService {
 
     private Claims parse(String token) {
         return Jwts.parser()
-                .verifyWith(key())
+                .verifyWith(signingKey)
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();

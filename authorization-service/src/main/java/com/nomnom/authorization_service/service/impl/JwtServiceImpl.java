@@ -5,24 +5,22 @@ import org.springframework.security.authentication.BadCredentialsException;
 import com.nomnom.authorization_service.service.JwtService;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
-import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
 import java.util.Date;
 
 @Service
 public class JwtServiceImpl implements JwtService {
 
-    @Value("${jwt.secret}")
-    private String secretKey;
+    private final SecretKey signingKey;
+    private final long expiration;
 
-    @Value("${jwt.expiration}")
-    private long expiration;
-
-    private SecretKey getSigningKey() {
-        return Keys.hmacShaKeyFor(secretKey.getBytes());
+    public JwtServiceImpl(@Value("${jwt.secret}") String secret, @Value("${jwt.expiration}") long expiration) {
+        this.signingKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+        this.expiration = expiration;
     }
 
     @Override
@@ -32,7 +30,7 @@ public class JwtServiceImpl implements JwtService {
                 .claim("role", role)
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + expiration))
-                .signWith(getSigningKey())
+                .signWith(signingKey)
                 .compact();
     }
 
@@ -41,7 +39,7 @@ public class JwtServiceImpl implements JwtService {
             throw new BadCredentialsException("Bearer token is required");
         }
         try {
-            String subject = Jwts.parser().verifyWith(getSigningKey()).build()
+            String subject = Jwts.parser().verifyWith(signingKey).build()
                     .parseSignedClaims(authorization.substring("Bearer ".length())).getPayload().getSubject();
             return Long.parseLong(subject);
         } catch (JwtException | IllegalArgumentException exception) {

@@ -16,3 +16,10 @@
 **/src/test
 **/.env
 **/.env.*
+**/*.key
+**/*.pem
+**/*.p12
+**/*.pfx
+**/*.jks
+**/*.keystore
+**/*.dump

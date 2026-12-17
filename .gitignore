@@ -45,6 +45,15 @@ hs_err_pid*
 replay_log*
 
 .env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.dump
 /data/recipe-media/
 /recipe-service/data/recipe-media/
 

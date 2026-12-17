@@ -8,6 +8,7 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 @Component
 @RequiredArgsConstructor
@@ -22,7 +23,7 @@ public class AdminBootstrap implements ApplicationRunner {
         String username = environment.getProperty("BOOTSTRAP_ADMIN_USERNAME");
         String mail = environment.getProperty("BOOTSTRAP_ADMIN_MAIL");
         String password = environment.getProperty("BOOTSTRAP_ADMIN_PASSWORD");
-        if (username == null && mail == null && password == null) {
+        if (!StringUtils.hasText(username) && !StringUtils.hasText(mail) && !StringUtils.hasText(password)) {
             return;
         }
 

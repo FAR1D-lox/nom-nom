@@ -21,10 +21,10 @@ services:
     environment:
       <<: *kafka-env
       DATABASE_URL: jdbc:postgresql://auth-db:5432/auth_db
-      JWT_SECRET: "${JWT_SECRET:-ne_zabut_pomenyat_kluch_na_etoy_programme}"
-      BOOTSTRAP_ADMIN_USERNAME: "${BOOTSTRAP_ADMIN_USERNAME:-admin}"
-      BOOTSTRAP_ADMIN_MAIL: "${BOOTSTRAP_ADMIN_MAIL:-admin@nomnom.ru}"
-      BOOTSTRAP_ADMIN_PASSWORD: "${BOOTSTRAP_ADMIN_PASSWORD:-NomNomAdmin2026!}"
+      JWT_SECRET: "${JWT_SECRET:?Set JWT_SECRET in .env to a random secret of at least 32 bytes}"
+      BOOTSTRAP_ADMIN_USERNAME: "${BOOTSTRAP_ADMIN_USERNAME:-}"
+      BOOTSTRAP_ADMIN_MAIL: "${BOOTSTRAP_ADMIN_MAIL:-}"
+      BOOTSTRAP_ADMIN_PASSWORD: "${BOOTSTRAP_ADMIN_PASSWORD:-}"
       SMTP_HOST: "${SMTP_HOST:-host.docker.internal}"
       SMTP_PORT: "${SMTP_PORT:-25}"
       SMTP_USERNAME: "${SMTP_USERNAME:-}"
@@ -233,7 +233,7 @@ services:
       args:
         MODULE_NAME: gateway-service
     environment:
-      JWT_SECRET: "${JWT_SECRET:-ne_zabut_pomenyat_kluch_na_etoy_programme}"
+      JWT_SECRET: "${JWT_SECRET:?Set JWT_SECRET in .env to a random secret of at least 32 bytes}"
       AUTH_SERVICE_URL: "http://auth-service:8080"
       USER_SERVICE_URL: "http://user-service:8092"
       RECIPE_SERVICE_URL: "http://recipe-service:8089"
