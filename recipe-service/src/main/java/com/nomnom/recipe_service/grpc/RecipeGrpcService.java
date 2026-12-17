@@ -53,13 +53,13 @@ public class RecipeGrpcService extends RecipeServiceGrpc.RecipeServiceImplBase {
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public void getRecipesByIds(GetRecipesByIdsRequest request, StreamObserver<GetRecipesByIdsResponse> observer) {
-        respond(request, observer, true);
+        respond(request, observer, true, request.getIncludeBanned());
     }
 
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public void getRecipesForIndex(GetRecipesByIdsRequest request, StreamObserver<GetRecipesByIdsResponse> observer) {
-        respond(request, observer, false);
+        respond(request, observer, false, true);
     }
 
     @Override
@@ -97,7 +97,7 @@ public class RecipeGrpcService extends RecipeServiceGrpc.RecipeServiceImplBase {
     }
 
     private void respond(GetRecipesByIdsRequest request, StreamObserver<GetRecipesByIdsResponse> observer,
-                         boolean includeNames) {
+                         boolean includeNames, boolean includeBanned) {
         if (request.getRecipeIdsCount() > 100) {
             observer.onError(Status.INVALID_ARGUMENT.withDescription("At most 100 recipe IDs are supported")
                     .asRuntimeException());
@@ -106,7 +106,10 @@ public class RecipeGrpcService extends RecipeServiceGrpc.RecipeServiceImplBase {
 
         GetRecipesByIdsResponse.Builder response = GetRecipesByIdsResponse.newBuilder();
         if (request.getRecipeIdsCount() != 0) {
-            List<RecipeEntity> recipes = repository.findAllByIdInAndStatus(request.getRecipeIdsList(), RecipeStatus.ALLOWED);
+            List<RecipeEntity> recipes = includeBanned
+                    ? repository.findAllByIdInAndStatusIn(request.getRecipeIdsList(),
+                            List.of(RecipeStatus.ALLOWED, RecipeStatus.BANNED))
+                    : repository.findAllByIdInAndStatus(request.getRecipeIdsList(), RecipeStatus.ALLOWED);
             List<Long> recipeIds = recipes.stream().map(RecipeEntity::getId).toList();
             if (!recipeIds.isEmpty()) {
                 List<RecipeIngredientEntity> ingredients = ingredientRepository
@@ -142,7 +145,8 @@ public class RecipeGrpcService extends RecipeServiceGrpc.RecipeServiceImplBase {
     }
 
     private RecipeCard toCard(RecipeEntity recipe, List<RecipeIngredientEntity> ingredients, Map<Long, String> names) {
-        RecipeCard.Builder card = RecipeCard.newBuilder().setRecipeId(recipe.getId()).setTitle(recipe.getTitle());
+        RecipeCard.Builder card = RecipeCard.newBuilder().setRecipeId(recipe.getId()).setTitle(recipe.getTitle())
+                .setBanned(recipe.getStatus() == RecipeStatus.BANNED);
         if (recipe.getPreviewUrl() != null) {
             card.setPreviewUrl(recipe.getPreviewUrl());
         }

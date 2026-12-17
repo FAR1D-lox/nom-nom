@@ -29,9 +29,9 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
     @Transactional
     @NativeQuery("""
             INSERT INTO outbox_events (aggregate_type, aggregate_id, event_type, milestone_key, created_at)
-            SELECT 'RECIPE', id, 'RECIPE_SEARCH_CHANGED', 'search:' || id, CURRENT_TIMESTAMP
-            FROM recipes WHERE will_removed_at IS NULL AND status = :allowedStatus
+            SELECT 'RECIPE', id, 'RECIPE_SEARCH_CHANGED', 'search:visibility:' || id, CURRENT_TIMESTAMP
+            FROM recipes WHERE will_removed_at IS NULL AND status IN (:allowedStatus, :bannedStatus)
             ON CONFLICT (milestone_key) DO NOTHING
             """)
-    void enqueueSearchBackfill(@Param("allowedStatus") int allowedStatus);
+    void enqueueSearchBackfill(@Param("allowedStatus") int allowedStatus, @Param("bannedStatus") int bannedStatus);
 }

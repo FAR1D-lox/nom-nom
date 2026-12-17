@@ -17,6 +17,7 @@ message RecipePreview {
 
 message GetRecipesByIdsRequest {
   repeated int64 recipe_ids = 1;
+  bool include_banned = 2;
 }
 
 enum RecipeUnitOfAccount {
@@ -39,6 +40,7 @@ message RecipeCard {
   string title = 2;
   optional string preview_url = 3;
   repeated RecipeIngredient ingredients = 4;
+  bool banned = 5;
 }
 
 message GetRecipesByIdsResponse {

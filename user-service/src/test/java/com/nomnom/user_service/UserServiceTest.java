@@ -219,7 +219,7 @@ public class UserServiceTest {
         assertEquals(1, result.size());
         ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
         verify(subscribeRepository).findSubscribersById(eq(1L), pageableCaptor.capture());
-        assertEquals(50, pageableCaptor.getValue().getPageSize());
+        assertEquals(100, pageableCaptor.getValue().getPageSize());
         assertEquals(0, pageableCaptor.getValue().getPageNumber());
     }
 

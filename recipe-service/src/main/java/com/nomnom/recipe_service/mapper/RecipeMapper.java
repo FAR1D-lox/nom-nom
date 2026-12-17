@@ -22,6 +22,9 @@ public interface RecipeMapper {
             boolean includeStatus
     );
 
+    @Mapping(target = "status", expression = "java(includeStatus ? recipe.getStatus() : null)")
+    ResponseRecipeListDto toListResponseDto(RecipeEntity recipe, boolean includeStatus);
+
     @Mapping(target = "ingredientId", source = "id.ingredientId")
     RecipeIngredientDto toIngredientDto(RecipeIngredientEntity entity);
 

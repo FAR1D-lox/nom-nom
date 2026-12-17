@@ -26,6 +26,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -53,7 +54,7 @@ class RecipeSearchGrpcTest {
 
     @BeforeEach
     void setUp() {
-        when(recipes.findAllByIdInAndStatus(List.of(1L, 2L, 3L), RecipeStatus.ALLOWED))
+        lenient().when(recipes.findAllByIdInAndStatus(List.of(1L, 2L, 3L), RecipeStatus.ALLOWED))
                 .thenReturn(List.of(
                         RecipeEntity.builder().id(1L).title("Soup").build(),
                         RecipeEntity.builder().id(2L).title("Bread").previewUrl("/bread.png").build()));
@@ -76,6 +77,10 @@ class RecipeSearchGrpcTest {
 
     @Test
     void readsIndexingDataWithoutCallingTheIngredientService() {
+        when(recipes.findAllByIdInAndStatusIn(List.of(1L, 2L, 3L), List.of(RecipeStatus.ALLOWED, RecipeStatus.BANNED)))
+                .thenReturn(List.of(
+                        RecipeEntity.builder().id(1L).title("Soup").build(),
+                        RecipeEntity.builder().id(2L).title("Bread").previewUrl("/bread.png").build()));
         service.getRecipesForIndex(request, observer);
 
         verify(observer).onNext(expected(""));

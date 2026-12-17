@@ -44,7 +44,7 @@ public class ProposalController {
     }
 
     @PostMapping("/add")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("isAuthenticated() and !hasAnyRole('BANNED', 'REMOVED')")
     public ResponseProposalDto addProposal(
             @RequestBody RequestAddProposalDto addDto,
             @AuthenticationPrincipal UserDetails userDetails

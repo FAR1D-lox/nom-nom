@@ -26,10 +26,10 @@ public interface ViewHistoryRepository extends JpaRepository<ViewHistoryEntry, K
 
     @Modifying
     @NativeQuery("""
-            INSERT INTO view_history (user_id, recipe_id, event_id, viewed_at)
-            VALUES (:userId, :recipeId, :eventId, :viewedAt)
+            INSERT INTO view_history (user_id, recipe_id, event_id, viewed_at, title)
+            VALUES (:userId, :recipeId, :eventId, :viewedAt, :title)
             ON CONFLICT (user_id, recipe_id) DO UPDATE
-            SET event_id = EXCLUDED.event_id, viewed_at = EXCLUDED.viewed_at, removed_at = NULL
+            SET event_id = EXCLUDED.event_id, viewed_at = EXCLUDED.viewed_at, title = EXCLUDED.title, removed_at = NULL
             WHERE view_history.event_id < EXCLUDED.event_id
               AND (view_history.removed_at IS NULL OR view_history.removed_at < EXCLUDED.viewed_at)
             """)
@@ -37,7 +37,8 @@ public interface ViewHistoryRepository extends JpaRepository<ViewHistoryEntry, K
             @Param("userId") Long userId,
             @Param("recipeId") Long recipeId,
             @Param("eventId") Long eventId,
-            @Param("viewedAt") Instant viewedAt
+            @Param("viewedAt") Instant viewedAt,
+            @Param("title") String title
     );
 
     @Modifying
@@ -55,5 +56,6 @@ public interface ViewHistoryRepository extends JpaRepository<ViewHistoryEntry, K
         Key getId();
         Long getEventId();
         Instant getViewedAt();
+        String getTitle();
     }
 }

@@ -1,11 +1,13 @@
 package com.nomnom.user_service.controller;
 
-import org.springframework.http.HttpStatus;
+import com.nomnom.UserRole;
 import com.nomnom.user_service.mapper.RequestEditUserProfileDto;
 import com.nomnom.user_service.mapper.ResponseUserProfileDto;
 import com.nomnom.user_service.service.UserService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -30,23 +32,27 @@ public class UserController {
     }
 
     @GetMapping("/profile/show/{userId}")
-    public ResponseUserProfileDto showOtherProfile(@PathVariable Long userId) {
+    public ResponseUserProfileDto showOtherProfile(
+            @AuthenticationPrincipal UserDetails userDetails,
+            @PathVariable("userId") Long profileUserId
+    ) {
         log.info("Called 'showOtherProfile'");
-        return service.getProfile(userId);
+        Long userId = userDetails == null ? null : Long.parseLong(userDetails.getUsername());
+        return service.getProfile(profileUserId, userId, canModerate(userDetails));
     }
 
     //Переделать на пагинацию
     @GetMapping("/profile/show/all")
-    public List<ResponseUserProfileDto> showAll() {
+    public List<ResponseUserProfileDto> showAll(@AuthenticationPrincipal UserDetails userDetails) {
         log.info("Called 'showAll'");
-        return service.getAllProfiles();
+        return filterVisibleProfiles(service.getAllProfiles(), userDetails);
     }
 
     @PostMapping("/profile/edit/me")
     @PreAuthorize("isAuthenticated()")
     public ResponseUserProfileDto editMyProfile(
             @AuthenticationPrincipal UserDetails userDetails,
-            @RequestBody RequestEditUserProfileDto edit) {
+            @Valid @RequestBody RequestEditUserProfileDto edit) {
         log.info("Called 'editMyProfile'");
         Long userId = Long.parseLong(userDetails.getUsername());
         return service.editProfile(userId, edit, false);
@@ -56,7 +62,7 @@ public class UserController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseUserProfileDto editOtherProfile(
             @PathVariable Long userId,
-            @RequestBody RequestEditUserProfileDto edit) {
+            @Valid @RequestBody RequestEditUserProfileDto edit) {
         log.info("Called 'editOtherProfile");
         return service.editProfile(userId, edit, true);
     }
@@ -65,12 +71,12 @@ public class UserController {
     @PreAuthorize("isAuthenticated()")
     public List<ResponseUserProfileDto> showMySubscribers(
             @AuthenticationPrincipal UserDetails userDetails,
-            @RequestParam(name = "pageSize", required = false) Integer pageSize,
+            @RequestParam(name = "pageSize", defaultValue = "100") Integer pageSize,
             @RequestParam(name = "pageNumber", required = false) Integer pageNumber
     ) {
         log.info("Called 'showMySubscribers'");
         Long userId = Long.parseLong(userDetails.getUsername());
-        return service.getSubscribers(userId, pageSize, pageNumber);
+        return filterVisibleProfiles(service.getSubscribers(userId, pageSize, pageNumber), userDetails);
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -82,7 +88,7 @@ public class UserController {
     ) {
         log.info("Called 'showMySubscriptions'");
         Long userId = Long.parseLong(userDetails.getUsername());
-        return service.getSubscriptions(userId, userId, pageSize, pageNumber);
+        return filterVisibleProfiles(service.getSubscriptions(userId, userId, pageSize, pageNumber), userDetails);
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -94,8 +100,8 @@ public class UserController {
             @RequestParam(value = "pageNumber", required = false) Integer pageNumber
     ) {
         log.info("Called 'showOtherSubscriptions'");
-        Long myId = Long.parseLong(userDetails.getUsername());
-        return service.getSubscriptions(myId, otherId, pageSize, pageNumber);
+        Long userId = Long.parseLong(userDetails.getUsername());
+        return filterVisibleProfiles(service.getSubscriptions(userId, otherId, pageSize, pageNumber), userDetails);
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -105,8 +111,8 @@ public class UserController {
             @PathVariable("otherId") Long otherId
     ) {
         log.info("Called 'addSubscription'");
-        Long myId = Long.parseLong(userDetails.getUsername());
-        service.addSubscription(myId, otherId);
+        Long userId = Long.parseLong(userDetails.getUsername());
+        service.addSubscription(userId, otherId);
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -116,14 +122,33 @@ public class UserController {
             @PathVariable("otherId") Long otherId
     ) {
         log.info("Called 'removeSubscription'");
-        Long myId = Long.parseLong(userDetails.getUsername());
-        service.removeSubscription(myId, otherId);
+        Long userId = Long.parseLong(userDetails.getUsername());
+        service.removeSubscription(userId, otherId);
     }
 
     @PreAuthorize("isAuthenticated()")
     @DeleteMapping("/profile/remove/me")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void removeMyProfile(@AuthenticationPrincipal UserDetails userDetails) {
-        service.removeProfile(Long.parseLong(userDetails.getUsername()));
+        Long userId = Long.parseLong(userDetails.getUsername());
+        service.removeProfile(userId);
     }
+
+    private List<ResponseUserProfileDto> filterVisibleProfiles(
+            List<ResponseUserProfileDto> profiles, UserDetails userDetails
+    ) {
+        if (canModerate(userDetails)) {
+            return profiles;
+        }
+        Long userId = userDetails == null ? null : Long.parseLong(userDetails.getUsername());
+        return profiles.stream()
+                .filter(profile -> profile.role() != UserRole.BANNED || profile.id().equals(userId))
+                .toList();
+    }
+
+    private boolean canModerate(UserDetails userDetails) {
+        return userDetails != null && userDetails.getAuthorities().stream()
+                .anyMatch(role -> "ROLE_ADMIN".equals(role.getAuthority()) || "ROLE_MODERATOR".equals(role.getAuthority()));
+    }
+
 }

@@ -29,8 +29,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -98,19 +96,15 @@ class RecipeReactionCounterIntegrationTest {
     private EntityManager entityManager;
 
     @Test
-    void recordsAViewInTheOutboxOnlyForTheAuthenticatedReader() {
+    void countsOnlyOneViewPerAuthenticatedReaderPerDay() {
         Long recipeId = createTarget();
-        recipes.getRecipe(recipeId);
-        var context = SecurityContextHolder.createEmptyContext();
-        context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
-                Long.toString(OTHER_USER_ID), null, List.of()));
-        try {
-            SecurityContextHolder.setContext(context);
-            recipes.getRecipe(recipeId);
-        } finally {
-            SecurityContextHolder.clearContext();
-        }
+        assertEquals(0L, recipes.getRecipe(recipeId, null, false).viewsCount());
+        assertEquals(1L, recipes.getRecipe(recipeId, OTHER_USER_ID, false).viewsCount());
+        assertEquals(1L, recipes.getRecipe(recipeId, OTHER_USER_ID, false).viewsCount());
 
+        entityManager.flush();
+        entityManager.clear();
+        assertEquals(1L, targets.findById(recipeId).orElseThrow().getViewsCount());
         List<Long> viewers = entityManager.createQuery("""
                 select event.viewerId from OutboxEvent event
                 where event.aggregateId = :recipeId and event.eventType = :type

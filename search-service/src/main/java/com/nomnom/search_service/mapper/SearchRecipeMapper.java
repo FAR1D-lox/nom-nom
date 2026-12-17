@@ -14,6 +14,7 @@ public interface SearchRecipeMapper {
 
     @Mapping(target = "ingredients", source = "ingredientsList")
     @Mapping(target = "previewUrl", expression = "java(recipe.hasPreviewUrl() ? recipe.getPreviewUrl() : null)")
+    @Mapping(target = "banned", expression = "java(recipe.getBanned() ? Boolean.TRUE : null)")
     ResponseSearchRecipeDto toResponseDto(RecipeCard recipe);
 
     ResponseSearchRecipeIngredientDto toIngredientDto(RecipeIngredient ingredient);

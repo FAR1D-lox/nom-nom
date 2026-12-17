@@ -15,6 +15,19 @@ import java.util.Optional;
 
 @Repository
 public interface AuthorizationRepository extends JpaRepository<AuthorizationEntity, Long> {
+    @Modifying
+    @NativeQuery("INSERT INTO account_setup (id) VALUES (1) ON CONFLICT DO NOTHING")
+    int claimAccountSetup();
+
+    @NativeQuery("SELECT EXISTS (SELECT 1 FROM auth)")
+    boolean hasAccounts();
+
+    @NativeQuery("""
+            SELECT EXISTS (SELECT 1 FROM auth WHERE id <> :id AND (username = :username OR mail = :mail))
+            """)
+    boolean existsForOtherAccount(@Param("id") Long id, @Param("username") String username,
+                                  @Param("mail") String mail);
+
     Optional<AuthorizationEntity> findByUsername(String username);
 
     @NativeQuery("SELECT EXISTS (SELECT 1 FROM auth WHERE username = :username OR mail = :mail)")

@@ -8,7 +8,6 @@ import com.nomnom.UserRole;
 import com.nomnom.authorization_service.entity.AuthorizationEntity;
 import com.nomnom.authorization_service.exception.UserNotFoundException;
 import com.nomnom.authorization_service.repository.AuthorizationRepository;
-import com.nomnom.authorization_service.service.impl.JwtServiceImpl;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -19,20 +18,18 @@ import org.springframework.transaction.annotation.Transactional;
 public class UserModerationService {
 
     private final AuthorizationRepository repository;
-    private final JwtServiceImpl jwt;
     private final OutboxEventRepository outbox;
     private final ObjectMapper objectMapper;
 
     @Transactional(readOnly = true)
-    public UserRole currentRole(String authorization) {
-        AuthorizationEntity account = repository.findById(jwt.requireUserId(authorization))
+    public UserRole currentRole(Long userId) {
+        AuthorizationEntity account = repository.findById(userId)
                 .orElseThrow(() -> new UserNotFoundException("Account is unavailable"));
         return account.isBanned() ? UserRole.BANNED : account.getRole();
     }
 
     @Transactional
-    public void setBanned(String authorization, Long targetId, boolean banned) {
-        Long actorId = jwt.requireUserId(authorization);
+    public void setBanned(Long actorId, Long targetId, boolean banned) {
         if (actorId.equals(targetId)) {
             throw new AccessDeniedException("You cannot moderate your own account");
         }

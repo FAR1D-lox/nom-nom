@@ -26,8 +26,18 @@ public class UserEntity {
     @Column(name = "id", nullable = false, unique = true)
     private Long id;
 
-    @Column(name = "username", nullable = false, unique = true)
+    @Column(name = "username", nullable = false)
     private String username;
+
+    private String loginName;
+
+    private String mail;
+
+    private Long profileEventId;
+
+    public String getProfileUsername() {
+        return loginName == null ? username : loginName;
+    }
 
     @Builder.Default
     @Enumerated(EnumType.STRING)

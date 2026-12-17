@@ -43,7 +43,7 @@ public class JwtServiceImpl implements JwtService {
         try {
             String subject = Jwts.parser().verifyWith(getSigningKey()).build()
                     .parseSignedClaims(authorization.substring("Bearer ".length())).getPayload().getSubject();
-            return Long.valueOf(subject);
+            return Long.parseLong(subject);
         } catch (JwtException | IllegalArgumentException exception) {
             throw new BadCredentialsException("Invalid bearer token", exception);
         }

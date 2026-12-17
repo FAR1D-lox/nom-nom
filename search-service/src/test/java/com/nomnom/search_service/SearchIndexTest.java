@@ -56,9 +56,12 @@ class SearchIndexTest {
                         {
                           "from": 2, "size": 20, "_source": false,
                           "sort": ["_score", {"id":"asc"}],
-                          "query": {"multi_match":{
-                            "query":"tom soup", "type":"bool_prefix", "operator":"and",
-                            "fields":["title","title._2gram","title._3gram"]
+                          "query":{"bool":{
+                            "must":{"multi_match":{
+                              "query":"tom soup", "type":"bool_prefix", "operator":"and",
+                              "fields":["title","title._2gram","title._3gram"]
+                            }},
+                            "must_not":{"term":{"banned":true}}
                           }}
                         }
                         """))
@@ -72,7 +75,8 @@ class SearchIndexTest {
         server.expect(requestTo(RECIPES + "/_search"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(content().json("""
-                        {"query":{"bool":{"filter":[{"term":{"ingredientIds":10}},{"term":{"ingredientIds":20}}]}}}
+                        {"query":{"bool":{"must":{"bool":{"filter":[{"term":{"ingredientIds":10}},{"term":{"ingredientIds":20}}]}},
+                          "must_not":{"term":{"banned":true}}}}}
                         """))
                 .andRespond(withSuccess(RECIPE_HITS, MediaType.APPLICATION_JSON));
 
@@ -85,7 +89,7 @@ class SearchIndexTest {
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(content().json("""
                         {
-                          "query":{"bool":{
+                          "query":{"bool":{"must":{"bool":{
                             "filter":{"term":{"stockSearchable":true}},
                             "must_not":{"nested":{
                               "path":"requirements",
@@ -97,7 +101,7 @@ class SearchIndexTest {
                                 ]}}]
                               }}}}
                             }}
-                          }}
+                          }},"must_not":{"term":{"banned":true}}}}
                         }
                         """))
                 .andRespond(withSuccess(RECIPE_HITS, MediaType.APPLICATION_JSON));
@@ -111,13 +115,13 @@ class SearchIndexTest {
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(content().json("""
                         {
-                          "_source":["username"],
+                          "_source":["username","banned"],
                           "query":{"bool":{
                             "must":{"multi_match":{
                               "query":"ali", "type":"bool_prefix", "operator":"and",
                               "fields":["username","username._2gram","username._3gram"]
                             }},
-                            "filter":{"term":{"visible":true}}
+                            "filter":[{"term":{"visible":true}},{"bool":{"must_not":{"term":{"banned":true}}}}]
                           }}
                         }
                         """))

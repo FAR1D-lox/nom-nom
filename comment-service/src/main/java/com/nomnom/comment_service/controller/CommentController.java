@@ -4,6 +4,7 @@ import com.nomnom.comment_service.mapper.RequestAddCommentDto;
 import com.nomnom.comment_service.mapper.RequestEditCommentDto;
 import com.nomnom.comment_service.mapper.ResponseCommentDto;
 import com.nomnom.comment_service.service.CommentService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -46,7 +47,7 @@ public class CommentController {
     @PostMapping("/add/{recipeId}")
     public ResponseCommentDto addComment(
             @PathVariable("recipeId") Long recipeId,
-            @RequestBody RequestAddCommentDto addDto,
+            @Valid @RequestBody RequestAddCommentDto addDto,
             @AuthenticationPrincipal UserDetails userDetails
     ) {
         log.info("Called 'AddComment'");
@@ -59,7 +60,7 @@ public class CommentController {
     public ResponseCommentDto editComment(
             @PathVariable("recipeId") Long recipeId,
             @PathVariable("commentId") Long commentId,
-            @RequestBody RequestEditCommentDto editDto,
+            @Valid @RequestBody RequestEditCommentDto editDto,
             @AuthenticationPrincipal UserDetails userDetails
     ) {
         log.info("Called 'editComment'");

@@ -8,6 +8,8 @@ import com.nomnom.authorization_service.dto.RecoveryRequest;
 import com.nomnom.authorization_service.entity.AuthorizationEntity;
 import com.nomnom.authorization_service.entity.OutboxEvent;
 import com.nomnom.authorization_service.entity.RecoveryChallenge;
+import com.nomnom.authorization_service.exception.UserNotFoundException;
+import com.nomnom.authorization_service.exception.WrongPasswordException;
 import com.nomnom.authorization_service.repository.AuthorizationRepository;
 import com.nomnom.authorization_service.repository.OutboxEventRepository;
 import com.nomnom.authorization_service.repository.RecoveryChallengeRepository;
@@ -18,6 +20,9 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 import java.security.SecureRandom;
+import java.nio.charset.StandardCharsets;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
@@ -50,6 +55,21 @@ public class RecoveryService {
         if (!canRecover(account, request.recipeId(), ownerId, now)) {
             return Optional.empty();
         }
+        return createChallenge(account, request.recipeId(), false, now);
+    }
+
+    @Transactional
+    public Optional<RecoveryMail> requestPasswordReset(String mail) {
+        AuthorizationEntity account = accounts.findForRecovery(mail).orElse(null);
+        if (account == null || account.getWillRemovedAt() != null) {
+            return Optional.empty();
+        }
+        return createChallenge(account, null, true, Instant.now());
+    }
+
+    private Optional<RecoveryMail> createChallenge(
+            AuthorizationEntity account, Long recipeId, boolean passwordReset, Instant now
+    ) {
         RecoveryChallenge challenge = challenges.findById(account.getId()).orElseGet(RecoveryChallenge::new);
         if (challenge.getRequestWindowEndsAt() == null || !challenge.getRequestWindowEndsAt().isAfter(now)) {
             challenge.setRequestWindowEndsAt(now.plus(REQUEST_WINDOW));
@@ -62,8 +82,9 @@ public class RecoveryService {
 
         String code = String.format(Locale.ROOT, "%06d", random.nextInt(CODE_RANGE));
         challenge.setUserId(account.getId());
-        challenge.setRecipeId(request.recipeId());
-        challenge.setDeletionId(request.recipeId() == null ? account.getDeletionId() : null);
+        challenge.setRecipeId(recipeId);
+        challenge.setPasswordReset(passwordReset);
+        challenge.setDeletionId(recipeId == null && !passwordReset ? account.getDeletionId() : null);
         challenge.setCodeHash(encoder.encode(code));
         challenge.setExpiresAt(now.plus(CODE_LIFETIME));
         challenge.setResendAfter(now.plus(RESEND_DELAY));
@@ -81,17 +102,16 @@ public class RecoveryService {
             return false;
         }
         RecoveryChallenge challenge = challenges.findById(account.getId()).orElse(null);
-        if (challenge == null || !Objects.equals(challenge.getRecipeId(), request.recipeId())
+        if (challenge == null || Boolean.TRUE.equals(challenge.getPasswordReset())
+                || !Objects.equals(challenge.getRecipeId(), request.recipeId())
                 || (request.recipeId() == null && !Objects.equals(challenge.getDeletionId(), account.getDeletionId()))
                 || !challenge.getExpiresAt().isAfter(now) || challenge.getAttemptsLeft() == 0) {
             return false;
         }
-        if (!encoder.matches(request.code(), challenge.getCodeHash())) {
-            challenge.setAttemptsLeft(challenge.getAttemptsLeft() - 1);
+        if (!verifyCode(challenge, request.code())) {
             return false;
         }
 
-        challenge.setAttemptsLeft(0);
         if (request.recipeId() == null) {
             if (accounts.restoreAccount(account.getId()) == 0) {
                 return false;
@@ -103,6 +123,57 @@ public class RecoveryService {
             enqueue(request.recipeId(), OutboxEvent.RECIPE_RESTORE_REQUESTED,
                     new RecipeRestoreRequestedEvent(request.recipeId(), account.getId(), challenge.getExpiresAt().minus(CODE_LIFETIME)));
         }
+        return true;
+    }
+
+    @Transactional
+    public boolean resetPassword(String mail, String code, String newPassword, String repeatedPassword) {
+        validateNewPassword(newPassword, repeatedPassword);
+        AuthorizationEntity account = accounts.findForRecovery(mail).orElse(null);
+        if (account == null || account.getWillRemovedAt() != null) {
+            return false;
+        }
+        RecoveryChallenge challenge = challenges.findById(account.getId()).orElse(null);
+        if (challenge == null || !Boolean.TRUE.equals(challenge.getPasswordReset())
+                || !challenge.getExpiresAt().isAfter(Instant.now()) || challenge.getAttemptsLeft() <= 0
+                || !verifyCode(challenge, code)) {
+            return false;
+        }
+        account.setPasswordHash(encoder.encode(newPassword));
+        return true;
+    }
+
+    @Transactional
+    public void changePassword(Long userId, String currentPassword, String newPassword, String repeatedPassword) {
+        validateNewPassword(newPassword, repeatedPassword);
+        AuthorizationEntity account = accounts.findActiveForUpdate(userId)
+                .orElseThrow(() -> new UserNotFoundException("Account is unavailable"));
+        if (!encoder.matches(currentPassword, account.getPasswordHash())) {
+            throw new WrongPasswordException("Invalid current password");
+        }
+        account.setPasswordHash(encoder.encode(newPassword));
+        challenges.findById(userId).filter(challenge -> Boolean.TRUE.equals(challenge.getPasswordReset()))
+                .ifPresent(challenge -> challenge.setAttemptsLeft(0));
+    }
+
+    private void validateNewPassword(String newPassword, String repeatedPassword) {
+        if (!newPassword.equals(repeatedPassword)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Passwords do not match");
+        }
+        if (newPassword.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password exceeds 72 UTF-8 bytes");
+        }
+    }
+
+    private boolean verifyCode(RecoveryChallenge challenge, String code) {
+        if (code.length() != 6 || !code.chars().allMatch(character -> character >= '0' && character <= '9')) {
+            return false;
+        }
+        if (!encoder.matches(code, challenge.getCodeHash())) {
+            challenge.setAttemptsLeft(challenge.getAttemptsLeft() - 1);
+            return false;
+        }
+        challenge.setAttemptsLeft(0);
         return true;
     }
 

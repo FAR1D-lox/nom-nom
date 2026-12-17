@@ -4,6 +4,7 @@ import com.nomnom.NotificationCounterChange;
 
 import com.nomnom.recipe_service.entity.RecipeEntity;
 import com.nomnom.recipe_service.enums.RecipeStatus;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
@@ -11,15 +12,39 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
 public interface RecipeRepository extends JpaRepository<RecipeEntity, Long> {
+    @Modifying
+    @NativeQuery("""
+            INSERT INTO counted_recipe_views (recipe_id, user_id, view_date)
+            VALUES (:recipeId, :userId, :viewDate)
+            ON CONFLICT DO NOTHING
+            """)
+    int recordDailyView(@Param("recipeId") Long recipeId, @Param("userId") Long userId,
+                        @Param("viewDate") LocalDate viewDate);
+
+    @Modifying
+    @NativeQuery("UPDATE recipes SET views_count = views_count + 1 WHERE id = :recipeId")
+    void incrementViews(@Param("recipeId") Long recipeId);
+
+    List<RecipeEntity> findByCreatorIdAndStatusInOrderByIdDesc(
+            Long creatorId, List<RecipeStatus> statuses, Pageable pageable);
+
+    List<RecipeEntity> findByCreatorIdAndStatusInAndIdLessThanOrderByIdDesc(
+            Long creatorId, List<RecipeStatus> statuses, Long cursor, Pageable pageable);
+
+    boolean existsByIdAndStatus(Long recipeId, RecipeStatus status);
+
     Optional<RecipeEntity> findByIdAndStatusNot(Long recipeId, RecipeStatus status);
 
     Optional<RecipeEntity> findByIdAndStatus(Long recipeId, RecipeStatus status);
 
     List<RecipeEntity> findAllByIdInAndStatus(List<Long> ids, RecipeStatus status);
+
+    List<RecipeEntity> findAllByIdInAndStatusIn(List<Long> ids, List<RecipeStatus> statuses);
 
     @Query("SELECT r.id FROM RecipeEntity r WHERE r.creatorId = :userId ORDER BY r.id")
     List<Long> findIdsByCreatorId(@Param("userId") Long userId);

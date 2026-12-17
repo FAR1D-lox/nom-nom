@@ -39,4 +39,6 @@ public class RecoveryChallenge {
     private int codesIssued;
 
     private Long deletionId;
+
+    private Boolean passwordReset;
 }

@@ -7,6 +7,7 @@ import com.nomnom.recipe.grpc.GetRecipesByIdsResponse;
 import com.nomnom.recipe.grpc.RecipeCard;
 import com.nomnom.recipe.grpc.RecipeIngredient;
 import com.nomnom.recipe.grpc.RecipeUnitOfAccount;
+import com.nomnom.search_service.grpc.IngredientClient;
 import com.nomnom.search_service.grpc.RecipeClient;
 import com.nomnom.search_service.kafka.SearchIndexListener;
 import com.nomnom.search_service.mapper.RequestSearchRecipeIngredientDto;
@@ -43,7 +44,7 @@ class SearchIndexIntegrationTest {
     private final SearchRecipeMapperImpl mapper = new SearchRecipeMapperImpl();
     private final JsonMapper json = JsonMapper.builder().build();
     private final SearchIndexListener listener = new SearchIndexListener(json, recipeClient, index, mapper, normalizer);
-    private final SearchServiceImpl service = new SearchServiceImpl(index, normalizer, recipeClient, mapper);
+    private final SearchServiceImpl service = new SearchServiceImpl(index, normalizer, recipeClient, mapper, mock(IngredientClient.class));
 
     @Test
     void searchesRecipesByTitleIngredientsAndSufficientStockAndPreservesIndexOrder() {

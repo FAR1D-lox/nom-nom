@@ -72,10 +72,10 @@ class ProposalServiceTest {
 
     @Test
     void treatsAnEmptyFilterAsUnfilteredWhenUsingACursor() {
-        when(repository.findByIdLessThanOrderByIdAsc(PROPOSAL_ID, PageRequest.of(0, 1)))
-                .thenReturn(List.of(proposal(9L, ProposalStatus.REJECTED)));
+        when(repository.findByIdGreaterThanOrderByIdAsc(PROPOSAL_ID, PageRequest.of(0, 1)))
+                .thenReturn(List.of(proposal(11L, ProposalStatus.REJECTED)));
 
-        assertEquals(List.of(new ResponseListProposalDto(9L, TITLE, ProposalStatus.REJECTED, PROPOSED_AT)),
+        assertEquals(List.of(new ResponseListProposalDto(11L, TITLE, ProposalStatus.REJECTED, PROPOSED_AT)),
                 service.getProposalList(PROPOSAL_ID, 1, Set.of()));
     }
 
@@ -92,11 +92,11 @@ class ProposalServiceTest {
     @Test
     void passesBothCursorAndFilterToTheRepositoryAndReturnsAnEmptyPageWhenExhausted() {
         Set<ProposalStatus> statuses = Set.of(ProposalStatus.RESOLVED);
-        when(repository.findByStatusInAndIdLessThanOrderByIdAsc(statuses, PROPOSAL_ID, PageRequest.of(0, 40)))
+        when(repository.findByStatusInAndIdGreaterThanOrderByIdAsc(statuses, PROPOSAL_ID, PageRequest.of(0, 40)))
                 .thenReturn(List.of());
 
         assertTrue(service.getProposalList(PROPOSAL_ID, 40, statuses).isEmpty());
-        verify(repository).findByStatusInAndIdLessThanOrderByIdAsc(statuses, PROPOSAL_ID, PageRequest.of(0, 40));
+        verify(repository).findByStatusInAndIdGreaterThanOrderByIdAsc(statuses, PROPOSAL_ID, PageRequest.of(0, 40));
     }
 
     @ParameterizedTest

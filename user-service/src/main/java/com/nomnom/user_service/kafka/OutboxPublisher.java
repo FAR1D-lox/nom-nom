@@ -56,7 +56,7 @@ public class OutboxPublisher {
                     case OutboxEvent.USER_SUBSCRIBED ->
                             objectMapper.readValue(event.getPayload(), NotificationEvent.class).withEventId(event.getId());
                     case OutboxEvent.USER_SEARCH_CHANGED ->
-                            new UserSearchChangedEvent(event.getAggregateId(), event.getSearchUsername(), event.getId());
+                            new UserSearchChangedEvent(event.getAggregateId(), event.getSearchUsername(), event.getId(), Boolean.TRUE.equals(event.getSearchBanned()));
                     default -> new UserRemovedEvent(event.getAggregateId(), event.getId(), event.getCreatedAt());
                 };
                 kafkaTemplate.send(topic, event.getAggregateId().toString(),

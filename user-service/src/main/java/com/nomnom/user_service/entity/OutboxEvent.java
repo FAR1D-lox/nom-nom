@@ -41,6 +41,9 @@ public class OutboxEvent {
     @Column(name = "search_username")
     private String searchUsername;
 
+    @Column(name = "search_banned")
+    private Boolean searchBanned;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;

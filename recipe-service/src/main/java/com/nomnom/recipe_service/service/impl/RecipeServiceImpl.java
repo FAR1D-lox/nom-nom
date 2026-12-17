@@ -1,6 +1,7 @@
 package com.nomnom.recipe_service.service.impl;
 
 import com.nomnom.ReactionType;
+import com.nomnom.RecipeViewedEvent;
 import com.nomnom.NotificationMilestones;
 import com.nomnom.ReactionChangedEvent;
 import com.nomnom.SoftDeleteSettings;
@@ -22,15 +23,20 @@ import com.nomnom.recipe_service.repository.RecipeIngredientRepository;
 import com.nomnom.recipe_service.repository.RecipeRepository;
 import com.nomnom.recipe_service.repository.RemovedUserRepository;
 import com.nomnom.recipe_service.service.RecipeService;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -47,55 +53,69 @@ public class RecipeServiceImpl implements RecipeService {
     private final IngredientClient grpcToIngredientService;
     private final OutboxEventRepository outboxEventRepository;
     private final RemovedUserRepository removedUserRepository;
+    private final ObjectMapper objectMapper;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
 
     @Override
     @Transactional
-    public ResponseRecipeDto getRecipe(Long recipeId) {
+    public ResponseRecipeDto getRecipe(Long recipeId, Long currentUserId, boolean isModerator) {
+        if (currentUserId != null) {
+            recipeRepository.lockRecipe(recipeId);
+        }
         RecipeEntity recipe = recipeRepository.findByIdAndStatusNot(recipeId, RecipeStatus.REMOVED)
                 .orElseThrow(() -> new RecipeNotFoundException("Recipe with id = " + recipeId + " not found"));
 
         log.info("Recipe with id = {} found", recipeId);
 
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-
-        Long currentUserId = null;
-        boolean isAdmin = false;
-        if (auth != null && auth.isAuthenticated()) {
-
-            try {
-                currentUserId = Long.valueOf(auth.getName());
-            } catch (NumberFormatException e) {
-                log.warn("Failed to parse userId from auth principal: {}", auth.getName());
-            }
-
-            isAdmin = auth.getAuthorities().stream()
-                    .anyMatch(a ->
-                            a.getAuthority().equals("ROLE_ADMIN") || a.getAuthority().equals("ROLE_MODERATOR"));
-        }
-
         boolean isCreator = currentUserId != null &&
                 currentUserId.equals(recipe.getCreatorId());
-        boolean isPrivilegedUser = isCreator || isAdmin;
 
         if (recipe.getStatus().equals(RecipeStatus.BANNED)) {
-            if (!isPrivilegedUser)
+            if (!isModerator)
                 throw new ResourceBannedException("Recipe with id = " + recipeId + " has banned");
             else {
                 List<ResponseRecipeIngredientDto> responseIngredients = getIngredients(recipeId);
-                return mapper.toResponseDto(recipe, responseIngredients, true);
+                return mapper.toResponseDto(recipe, responseIngredients, isCreator || isModerator);
             }
         }
         List<ResponseRecipeIngredientDto> responseIngredients = getIngredients(recipeId);
         if (currentUserId != null && recipe.getStatus() == RecipeStatus.ALLOWED) {
-            OutboxEvent view = new OutboxEvent();
-            view.setAggregateType(OutboxEvent.AGGREGATE_TYPE);
-            view.setAggregateId(recipeId);
-            view.setEventType(OutboxEvent.RECIPE_VIEWED);
-            view.setViewerId(currentUserId);
-            outboxEventRepository.save(view);
+            Instant viewedAt = Instant.now();
+            if (recipeRepository.recordDailyView(recipeId, currentUserId,
+                    viewedAt.atOffset(ZoneOffset.UTC).toLocalDate()) == 1) {
+                recipeRepository.incrementViews(recipeId);
+                entityManager.refresh(recipe);
+                OutboxEvent view = new OutboxEvent();
+                view.setAggregateType(OutboxEvent.AGGREGATE_TYPE);
+                view.setAggregateId(recipeId);
+                view.setEventType(OutboxEvent.RECIPE_VIEWED);
+                view.setViewerId(currentUserId);
+                view.setPayload(objectMapper.writeValueAsString(
+                        new RecipeViewedEvent(recipeId, currentUserId, null, viewedAt, recipe.getTitle())));
+                outboxEventRepository.save(view);
+            }
         }
-        return mapper.toResponseDto(recipe, responseIngredients, false);
+        return mapper.toResponseDto(recipe, responseIngredients, isCreator);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ResponseRecipeListDto> getRecipesByAuthor(Long authorId, Long userId, Long cursor, int size, boolean isModerator) {
+        if (size < 1 || size > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Size must be between 1 and 100");
+        }
+        boolean isAuthor = authorId.equals(userId);
+        List<RecipeStatus> statuses = isModerator
+                ? List.of(RecipeStatus.ALLOWED, RecipeStatus.BANNED)
+                : List.of(RecipeStatus.ALLOWED);
+        PageRequest page = PageRequest.ofSize(size);
+        List<RecipeEntity> recipes = cursor == null
+                ? recipeRepository.findByCreatorIdAndStatusInOrderByIdDesc(authorId, statuses, page)
+                : recipeRepository.findByCreatorIdAndStatusInAndIdLessThanOrderByIdDesc(authorId, statuses, cursor, page);
+        return recipes.stream().map(recipe -> mapper.toListResponseDto(recipe, isAuthor || isModerator)).toList();
     }
 
     private List<ResponseRecipeIngredientDto> getIngredients(Long recipeId) {
@@ -126,8 +146,14 @@ public class RecipeServiceImpl implements RecipeService {
 
     @Override
     @Transactional
-    public ResponseRecipeDto editRecipe(Long userId, Long recipeId, RequestRecipeEditDto editDto) {
+    public ResponseRecipeDto editRecipe(Long userId, Long recipeId, RequestRecipeEditDto editDto, boolean isModerator) {
         requireActiveUser(userId);
+        if (editDto.title() != null && editDto.title().isBlank()) {
+            throw new EntityEmptyException("Recipe title cannot be blank");
+        }
+        if (editDto.description() != null && editDto.description().isBlank()) {
+            throw new EntityEmptyException("Recipe description cannot be blank");
+        }
         if (editDto.ingredients() != null) {
             lockIngredients(editDto.ingredients());
         }
@@ -136,6 +162,8 @@ public class RecipeServiceImpl implements RecipeService {
                 .orElseThrow(() -> new RecipeNotFoundException("Recipe with id = " + recipeId + " not found"));
         if (!recipe.getCreatorId().equals(userId))
             throw new AccessDeniedException("You are not have permission to edit someone else's recipe");
+        if (recipe.getStatus() == RecipeStatus.BANNED && !isModerator)
+            throw new ResourceBannedException("Recipe with id = " + recipeId + " has banned");
         mapper.updateEntityFromDto(editDto, recipe);
         RecipeEntity updatedRecipe = recipeRepository.saveAndFlush(recipe);
 

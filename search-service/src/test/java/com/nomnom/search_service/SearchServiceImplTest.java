@@ -1,13 +1,16 @@
 package com.nomnom.search_service;
 
 import com.nomnom.UnitOfAccount;
+import com.nomnom.ingredient.grpc.IngredientSearchResult;
 import com.nomnom.recipe.grpc.GetRecipesByIdsResponse;
 import com.nomnom.recipe.grpc.RecipeCard;
 import com.nomnom.search_service.exception.InvalidIngredientQuantityException;
 import com.nomnom.search_service.exception.InvalidSearchPageException;
 import com.nomnom.search_service.exception.InvalidSearchRequestException;
+import com.nomnom.search_service.grpc.IngredientClient;
 import com.nomnom.search_service.grpc.RecipeClient;
 import com.nomnom.search_service.mapper.RequestSearchRecipeIngredientDto;
+import com.nomnom.search_service.mapper.ResponseSearchIngredientDto;
 import com.nomnom.search_service.mapper.ResponseSearchRecipeDto;
 import com.nomnom.search_service.mapper.ResponseSearchUserDto;
 import com.nomnom.search_service.mapper.SearchRecipeMapperImpl;
@@ -26,6 +29,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -46,11 +50,25 @@ class SearchServiceImplTest {
     @Mock
     private RecipeClient recipeClient;
 
+    @Mock
+    private IngredientClient ingredientClient;
+
     private SearchServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new SearchServiceImpl(index, new QuantityNormalizerImpl(), recipeClient, new SearchRecipeMapperImpl());
+        service = new SearchServiceImpl(index, new QuantityNormalizerImpl(), recipeClient, new SearchRecipeMapperImpl(), ingredientClient);
+    }
+
+    @Test
+    void searchesIngredientsThroughTheIngredientClient() {
+        Instant now = Instant.parse("2026-01-01T10:00:00Z");
+        when(ingredientClient.getIngredientsByTitle("milk", 1, 5)).thenReturn(List.of(
+                IngredientSearchResult.newBuilder().setId(7L).setTitle("Oat milk")
+                        .setCreatedAt(now.toString()).setUpdatedAt(now.toString()).build()));
+
+        assertEquals(List.of(new ResponseSearchIngredientDto(7L, now, now, "Oat milk", null, null)),
+                service.getIngredientsByTitle(" milk ", 1, 5));
     }
 
     @Test

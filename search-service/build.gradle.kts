@@ -20,6 +20,7 @@ repositories {
 dependencies {
     implementation(project(":common-libs"))
     implementation(project(":recipe-api"))
+    implementation(project(":ingredient-api"))
 
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")

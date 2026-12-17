@@ -5,6 +5,7 @@ import com.nomnom.search_service.controller.SearchController;
 import com.nomnom.search_service.exception.GlobalExceptionHandler;
 import com.nomnom.search_service.exception.InvalidSearchPageException;
 import com.nomnom.search_service.mapper.RequestSearchRecipeIngredientDto;
+import com.nomnom.search_service.mapper.ResponseSearchIngredientDto;
 import com.nomnom.search_service.mapper.ResponseSearchRecipeDto;
 import com.nomnom.search_service.mapper.ResponseSearchUserDto;
 import com.nomnom.search_service.service.SearchService;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
+import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -39,6 +41,7 @@ class SearchControllerTest {
     @BeforeEach
     void setUp() {
         mvc = MockMvcBuilders.standaloneSetup(new SearchController(service))
+                .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 
@@ -51,6 +54,18 @@ class SearchControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].recipeId").value(3))
                 .andExpect(jsonPath("$[0].title").value("Soup"));
+    }
+
+    @Test
+    void searchesIngredientsByTitle() throws Exception {
+        when(service.getIngredientsByTitle("milk", 2, 5)).thenReturn(
+                List.of(new ResponseSearchIngredientDto(7L, null, null, "Oat milk", null, null)));
+
+        mvc.perform(get("/search/ingredients/by-title")
+                        .param("title", "milk").param("page", "2").param("size", "5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(7))
+                .andExpect(jsonPath("$[0].title").value("Oat milk"));
     }
 
     @Test

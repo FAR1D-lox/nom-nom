@@ -1,6 +1,7 @@
 package com.nomnom.view_history_service.service.impl;
 
 import com.nomnom.RecipeViewedEvent;
+import com.nomnom.view_history_service.grpc.RecipeClient;
 import com.nomnom.view_history_service.exception.InvalidViewHistoryPageSizeException;
 import com.nomnom.view_history_service.mapper.ResponseViewHistoryDto;
 import com.nomnom.view_history_service.mapper.ViewHistoryMapper;
@@ -14,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -25,6 +27,7 @@ public class ViewHistoryServiceImpl implements ViewHistoryService {
 
     private final ViewHistoryRepository viewHistoryRepository;
     private final ViewHistoryMapper viewHistoryMapper;
+    private final RecipeClient recipeClient;
 
     @Override
     @Transactional
@@ -33,7 +36,7 @@ public class ViewHistoryServiceImpl implements ViewHistoryService {
                 || event.eventId() == null || event.viewedAt() == null) {
             throw new IllegalArgumentException("Invalid recipe view event");
         }
-        viewHistoryRepository.recordView(event.userId(), event.recipeId(), event.eventId(), event.viewedAt());
+        viewHistoryRepository.recordView(event.userId(), event.recipeId(), event.eventId(), event.viewedAt(), event.title());
     }
 
     @Override
@@ -54,6 +57,13 @@ public class ViewHistoryServiceImpl implements ViewHistoryService {
                 ? viewHistoryRepository.findByIdUserIdAndRemovedAtIsNullOrderByEventIdDesc(userId, page)
                 : viewHistoryRepository.findByIdUserIdAndRemovedAtIsNullAndEventIdLessThanOrderByEventIdDesc(
                         userId, cursor, page);
-        return entries.stream().map(viewHistoryMapper::toResponseDto).toList();
+        Map<Long, String> titles = recipeClient.getTitles(entries.stream()
+                .filter(row -> row.getTitle() == null)
+                .map(row -> row.getId().recipeId())
+                .toList());
+        return entries.stream()
+                .map(row -> viewHistoryMapper.toResponseDto(row,
+                        row.getTitle() == null ? titles.get(row.getId().recipeId()) : row.getTitle()))
+                .toList();
     }
 }

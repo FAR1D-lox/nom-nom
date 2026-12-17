@@ -29,7 +29,27 @@ message IngredientResponseAllExist {
 }
 
 
+message SearchIngredientsByTitleRequest {
+  string title = 1;
+  int32 page = 2;
+  int32 size = 3;
+}
+
+message IngredientSearchResult {
+  int64 id = 1;
+  string title = 2;
+  optional string description = 3;
+  optional string preview_url = 4;
+  string created_at = 5;
+  string updated_at = 6;
+}
+
+message SearchIngredientsByTitleResponse {
+  repeated IngredientSearchResult ingredients = 1;
+}
+
 service IngredientService {
+  rpc searchIngredientsByTitle (SearchIngredientsByTitleRequest) returns (SearchIngredientsByTitleResponse);
   rpc getIngredientsById (IngredientsAllRequestTitle) returns (IngredientsAllResponseTitle);
   rpc getIsIngredientsAllExist (IngredientRequestCheckAllExist) returns (IngredientResponseAllExist);
 }

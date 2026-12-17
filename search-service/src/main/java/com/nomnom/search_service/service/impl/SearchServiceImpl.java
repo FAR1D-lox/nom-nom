@@ -1,11 +1,13 @@
 package com.nomnom.search_service.service.impl;
 
+import com.nomnom.recipe.grpc.RecipeCard;
+import com.nomnom.search_service.exception.InvalidIngredientQuantityException;
 import com.nomnom.search_service.exception.InvalidSearchPageException;
 import com.nomnom.search_service.exception.InvalidSearchRequestException;
-import com.nomnom.search_service.exception.InvalidIngredientQuantityException;
-import com.nomnom.recipe.grpc.RecipeCard;
+import com.nomnom.search_service.grpc.IngredientClient;
 import com.nomnom.search_service.grpc.RecipeClient;
 import com.nomnom.search_service.mapper.RequestSearchRecipeIngredientDto;
+import com.nomnom.search_service.mapper.ResponseSearchIngredientDto;
 import com.nomnom.search_service.mapper.ResponseSearchRecipeDto;
 import com.nomnom.search_service.mapper.ResponseSearchUserDto;
 import com.nomnom.search_service.mapper.SearchRecipeMapper;
@@ -15,6 +17,7 @@ import com.nomnom.search_service.service.SearchService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +38,24 @@ public class SearchServiceImpl implements SearchService {
     private final QuantityNormalizer quantityNormalizer;
     private final RecipeClient recipeClient;
     private final SearchRecipeMapper searchRecipeMapper;
+    private final IngredientClient ingredientClient;
+
+    @Override
+    public List<ResponseSearchIngredientDto> getIngredientsByTitle(String title, int page, int size) {
+        validatePage(0, size);
+        if (page < 0 || page > (MAX_RESULT_WINDOW - size) / size) {
+            throw new InvalidSearchPageException("Page is outside the search result window");
+        }
+        return ingredientClient.getIngredientsByTitle(validateText(title), page, size).stream()
+                .map(ingredient -> new ResponseSearchIngredientDto(
+                        ingredient.getId(),
+                        Instant.parse(ingredient.getCreatedAt()),
+                        Instant.parse(ingredient.getUpdatedAt()),
+                        ingredient.getTitle(),
+                        ingredient.hasDescription() ? ingredient.getDescription() : null,
+                        ingredient.hasPreviewUrl() ? ingredient.getPreviewUrl() : null
+                )).toList();
+    }
 
     @Override
     public List<ResponseSearchRecipeDto> getRecipesByTitle(
@@ -42,9 +63,16 @@ public class SearchServiceImpl implements SearchService {
             int offset,
             int size
     ) {
+        return getRecipesByTitle(title, offset, size, false);
+    }
+
+    @Override
+    public List<ResponseSearchRecipeDto> getRecipesByTitle(String title, int offset, int size, boolean canModerate) {
         validatePage(offset, size);
-        List<Long> recipeIds = searchIndex.recipesByTitle(validateText(title), offset, size);
-        return getRecipeResponses(recipeIds);
+        List<Long> recipeIds = canModerate
+                ? searchIndex.recipesByTitle(validateText(title), offset, size, true)
+                : searchIndex.recipesByTitle(validateText(title), offset, size);
+        return getRecipeResponses(recipeIds, canModerate);
     }
 
     @Override
@@ -58,13 +86,22 @@ public class SearchServiceImpl implements SearchService {
 
     @Override
     public List<ResponseSearchRecipeDto> getRecipesByIngredients(List<Long> ingredientIds, int offset, int size) {
+        return getRecipesByIngredients(ingredientIds, offset, size, false);
+    }
+
+    @Override
+    public List<ResponseSearchRecipeDto> getRecipesByIngredients(
+            List<Long> ingredientIds, int offset, int size, boolean canModerate
+    ) {
         validatePage(offset, size);
         validateIngredientList(ingredientIds);
         if (ingredientIds.stream().anyMatch(id -> id == null || id <= 0)) {
             throw new InvalidSearchRequestException("Ingredient IDs must be positive");
         }
-        return getRecipeResponses(searchIndex.recipesByIngredients(
-                ingredientIds.stream().distinct().toList(), offset, size));
+        List<Long> ids = ingredientIds.stream().distinct().toList();
+        return getRecipeResponses(canModerate
+                ? searchIndex.recipesByIngredients(ids, offset, size, true)
+                : searchIndex.recipesByIngredients(ids, offset, size), canModerate);
     }
 
     @Override
@@ -72,6 +109,13 @@ public class SearchServiceImpl implements SearchService {
             List<RequestSearchRecipeIngredientDto> ingredients,
             int offset,
             int size
+    ) {
+        return getRecipesByAvailableIngredients(ingredients, offset, size, false);
+    }
+
+    @Override
+    public List<ResponseSearchRecipeDto> getRecipesByAvailableIngredients(
+            List<RequestSearchRecipeIngredientDto> ingredients, int offset, int size, boolean canModerate
     ) {
         validatePage(offset, size);
         validateIngredientList(ingredients);
@@ -89,7 +133,9 @@ public class SearchServiceImpl implements SearchService {
                 throw new InvalidIngredientQuantityException("Total ingredient quantity is out of range");
             }
         }
-        return getRecipeResponses(searchIndex.recipesByStock(available, offset, size));
+        return getRecipeResponses(canModerate
+                ? searchIndex.recipesByStock(available, offset, size, true)
+                : searchIndex.recipesByStock(available, offset, size), canModerate);
     }
 
     @Override
@@ -100,6 +146,15 @@ public class SearchServiceImpl implements SearchService {
     ) {
         validatePage(offset, size);
         return searchIndex.usersByName(validateText(name), offset, size);
+    }
+
+    @Override
+    public List<ResponseSearchUserDto> getUsersByName(String name, int offset, int size, Long userId, boolean canModerate) {
+        if (userId == null && !canModerate) {
+            return getUsersByName(name, offset, size);
+        }
+        validatePage(offset, size);
+        return searchIndex.usersByName(validateText(name), offset, size, userId, canModerate);
     }
 
     private void validateIngredientList(List<?> ingredients) {
@@ -124,11 +179,13 @@ public class SearchServiceImpl implements SearchService {
             throw new InvalidSearchPageException("Offset is outside the search result window");
     }
 
-    private List<ResponseSearchRecipeDto> getRecipeResponses(List<Long> recipeIds) {
+    private List<ResponseSearchRecipeDto> getRecipeResponses(List<Long> recipeIds, boolean canModerate) {
         if (recipeIds.isEmpty())
             return List.of();
 
-        Map<Long, RecipeCard> recipesById = recipeClient.getRecipesByIds(recipeIds).getRecipesList().stream()
+        var response = canModerate ? recipeClient.getRecipesByIdsForModeration(recipeIds)
+                : recipeClient.getRecipesByIds(recipeIds);
+        Map<Long, RecipeCard> recipesById = response.getRecipesList().stream()
                 .collect(Collectors.toMap(RecipeCard::getRecipeId, Function.identity()));
 
         return recipeIds.stream()

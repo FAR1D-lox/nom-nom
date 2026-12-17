@@ -41,7 +41,8 @@ class RecoveryServiceTest {
         when(accounts.findForRecovery(MAIL)).thenReturn(Optional.of(account));
 
         RecoveryService.RecoveryMail mail = service.requestCode(new RecoveryRequest(MAIL, RECIPE_ID), OWNER_ID).orElseThrow();
-        assertTrue(mail.code().matches("[0-9]{6}"));
+        assertEquals(6, mail.code().length());
+        assertTrue(mail.code().chars().allMatch(character -> character >= '0' && character <= '9'));
         assertEquals(MAIL, mail.address());
 
         ArgumentCaptor<RecoveryChallenge> stored = ArgumentCaptor.forClass(RecoveryChallenge.class);
@@ -57,6 +58,35 @@ class RecoveryServiceTest {
         ArgumentCaptor<OutboxEvent> event = ArgumentCaptor.forClass(OutboxEvent.class);
         verify(outbox).save(event.capture());
         assertEquals(OutboxEvent.RECIPE_RESTORE_REQUESTED, event.getValue().getEventType());
+    }
+
+    @Test
+    void resetsAnActiveAccountPasswordAndConsumesTheCode() {
+        AuthorizationEntity account = account();
+        when(accounts.findForRecovery(MAIL)).thenReturn(Optional.of(account));
+        String code = service.requestPasswordReset(MAIL).orElseThrow().code();
+        ArgumentCaptor<RecoveryChallenge> stored = ArgumentCaptor.forClass(RecoveryChallenge.class);
+        verify(challenges).save(stored.capture());
+        when(challenges.findById(OWNER_ID)).thenReturn(Optional.of(stored.getValue()));
+
+        assertFalse(service.confirm(new RecoveryConfirmation(MAIL, RECIPE_ID, code), OWNER_ID));
+        assertTrue(service.resetPassword(MAIL, code, "new-password", "new-password"));
+        assertTrue(new BCryptPasswordEncoder(4).matches("new-password", account.getPasswordHash()));
+        assertFalse(service.resetPassword(MAIL, code, "other-password", "other-password"));
+        verifyNoInteractions(outbox);
+    }
+
+    @Test
+    void changesPasswordOnlyWithTheCurrentPassword() {
+        BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(4);
+        AuthorizationEntity account = account();
+        account.setPasswordHash(encoder.encode("current-password"));
+        when(accounts.findActiveForUpdate(OWNER_ID)).thenReturn(Optional.of(account));
+
+        assertThrows(com.nomnom.authorization_service.exception.WrongPasswordException.class,
+                () -> service.changePassword(OWNER_ID, "wrong-password", "new-password", "new-password"));
+        service.changePassword(OWNER_ID, "current-password", "new-password", "new-password");
+        assertTrue(encoder.matches("new-password", account.getPasswordHash()));
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.nomnom.complaint_service.service.impl;
 
+import com.nomnom.complaint_service.client.ComplaintTargetClient;
 import com.nomnom.complaint_service.entity.ComplaintEntity;
 import com.nomnom.complaint_service.enums.ComplaintStatus;
 import com.nomnom.complaint_service.enums.ComplaintType;
@@ -31,6 +32,7 @@ public class ComplaintServiceImpl implements ComplaintService {
 
     private final ComplaintRepository complaintRepository;
     private final ComplaintMapper complaintMapper;
+    private final ComplaintTargetClient complaintTargetClient;
 
     @Override
     @Transactional(readOnly = true)
@@ -53,7 +55,9 @@ public class ComplaintServiceImpl implements ComplaintService {
         List<ComplaintEntity> reports = complaintRepository.findAllByComplainedIdAndTypeInOrderByIdAsc(
                 complaint.getComplainedId(), typesForTarget(complaint.getType()));
         List<String> messages = reports.stream().map(ComplaintEntity::getMessage).filter(Objects::nonNull).toList();
-        return complaintMapper.fromEntityToResponseDto(complaint, messages, (long) reports.size());
+        Long recipeId = complaint.getType() == ComplaintType.BAD_COMMENT
+                ? complaint.getRecipeId() : complaint.getComplainedId();
+        return complaintMapper.fromEntityToResponseDto(complaint, messages, (long) reports.size(), recipeId);
     }
 
     @Override
@@ -62,15 +66,27 @@ public class ComplaintServiceImpl implements ComplaintService {
         if (addDto == null || addDto.complainedId() == null || addDto.type() == null) {
             throw new InvalidComplaintException("Complained ID and type are required");
         }
-        if (addDto.message() != null && addDto.message().codePointCount(0, addDto.message().length()) > 255) {
+        if (addDto.complainedId() <= 0) {
+            throw new InvalidComplaintException("Complained ID must be positive");
+        }
+        if (addDto.message() == null || addDto.message().isBlank()) {
+            throw new InvalidComplaintException("Message is required");
+        }
+        if (addDto.message().codePointCount(0, addDto.message().length()) > 255) {
             throw new InvalidComplaintException("Message must be at most 255 characters");
         }
 
+        Long recipeId = complaintTargetClient.findComplaintRecipeId(addDto.type(), addDto.complainedId());
+        if (recipeId == null || recipeId <= 0) {
+            throw new InvalidComplaintException("Complaint target is not available");
+        }
+
         ComplaintEntity complaint = complaintMapper.fromAddDtoToEntity(addDto, userId);
+        complaint.setRecipeId(recipeId);
         complaint.setStatus(ComplaintStatus.PENDING);
         ComplaintEntity saved = complaintRepository.save(complaint);
         List<String> messages = saved.getMessage() == null ? List.of() : List.of(saved.getMessage());
-        return complaintMapper.fromEntityToResponseDto(saved, messages, 1L);
+        return complaintMapper.fromEntityToResponseDto(saved, messages, 1L, recipeId);
     }
 
     @Override
